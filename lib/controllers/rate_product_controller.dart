@@ -1,7 +1,7 @@
 import 'dart:developer';
 import 'dart:io';
 
-import 'package:cloud_firestore/cloud_firestore.dart' hide Constant;
+import 'package:customer/utils/timestamp.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/constant/show_toast_dialog.dart';
 import 'package:customer/models/order_model.dart';
@@ -21,7 +21,6 @@ class RateProductController extends GetxController {
 
   @override
   void onInit() {
-    // TODO: implement onInit
     getArgument();
     super.onInit();
   }
@@ -48,7 +47,7 @@ class RateProductController extends GetxController {
   RxDouble productReviewSum = 0.0.obs;
   RxDouble productReviewCount = 0.0.obs;
 
-  getArgument() async {
+  Future<void> getArgument() async {
     dynamic argumentData = Get.arguments;
     if (argumentData != null) {
       orderModel.value = argumentData['orderModel'];
@@ -59,8 +58,8 @@ class RateProductController extends GetxController {
           if (value != null) {
             ratingModel.value = value;
             ratings.value = value.rating ?? 0.0;
-            commentController.value.text = value.comment.toString();
-            reviewAttribute.value = value.reviewAttributes!;
+            commentController.value.text = value.comment ?? '';
+            reviewAttribute.value = value.reviewAttributes ?? <String, dynamic>{};
             images.addAll(value.photos ?? []);
           }
         },
@@ -75,18 +74,21 @@ class RateProductController extends GetxController {
               productReviewSum.value = ((value.reviewsSum ?? 0.0) - ratings.value);
 
               if (value.reviewAttributes != null) {
-                value.reviewAttributes!.forEach((key, value) {
-                  ReviewsAttribute reviewsAttributeModel = ReviewsAttribute.fromJson(value);
-                  reviewsAttributeModel.reviewsCount = ((reviewsAttributeModel.reviewsCount ?? 0.0) - 1);
-                  reviewsAttributeModel.reviewsSum = reviewsAttributeModel.reviewsSum! - reviewAttribute[key];
-                  reviewProductAttributes.addEntries([MapEntry(key, reviewsAttributeModel.toJson())]);
+                value.reviewAttributes!.forEach((key, val) {
+                  if (val is Map) {
+                    ReviewsAttribute reviewsAttributeModel = ReviewsAttribute.fromJson(Map<String, dynamic>.from(val));
+                    reviewsAttributeModel.reviewsCount = ((reviewsAttributeModel.reviewsCount ?? 0.0) - 1);
+                    final prevAttr = double.tryParse('${reviewAttribute[key] ?? 0}') ?? 0.0;
+                    reviewsAttributeModel.reviewsSum = (reviewsAttributeModel.reviewsSum ?? 0.0) - prevAttr;
+                    reviewProductAttributes[key] = reviewsAttributeModel.toJson();
+                  }
                 });
               }
             } else {
-              productReviewCount.value = double.parse(value.reviewsCount.toString());
-              productReviewSum.value = double.parse(value.reviewsSum.toString());
+              productReviewCount.value = double.tryParse('${value.reviewsCount ?? 0}') ?? 0.0;
+              productReviewSum.value = double.tryParse('${value.reviewsSum ?? 0}') ?? 0.0;
               if (value.reviewAttributes != null) {
-                reviewProductAttributes.value = value.reviewAttributes!;
+                reviewProductAttributes.value = Map<String, dynamic>.from(value.reviewAttributes!);
               }
             }
           }
@@ -101,8 +103,8 @@ class RateProductController extends GetxController {
               vendorReviewCount.value = ((value.reviewsCount ?? 0.0) - 1.0);
               vendorReviewSum.value = ((value.reviewsSum ?? 0.0) - ratings.value);
             } else {
-              vendorReviewCount.value = double.parse(value.reviewsCount.toString());
-              vendorReviewSum.value = double.parse(value.reviewsSum.toString());
+              vendorReviewCount.value = double.tryParse('${value.reviewsCount ?? 0}') ?? 0.0;
+              vendorReviewSum.value = double.tryParse('${value.reviewsSum ?? 0}') ?? 0.0;
             }
           }
         },
@@ -111,9 +113,11 @@ class RateProductController extends GetxController {
       await FireStoreUtils.getVendorCategoryByCategoryId(productModel.value.categoryID.toString()).then((value) async {
         if (value != null) {
           vendorCategoryModel.value = value;
-          for (var element in vendorCategoryModel.value.reviewAttributes!) {
-            await FireStoreUtils.getVendorReviewAttribute(element).then((value) {
-              reviewAttributeList.add(value!);
+          for (var element in vendorCategoryModel.value.reviewAttributes ?? []) {
+            await FireStoreUtils.getVendorReviewAttribute(element).then((attr) {
+              if (attr != null) {
+                reviewAttributeList.add(attr);
+              }
             });
           }
         }
@@ -130,7 +134,7 @@ class RateProductController extends GetxController {
       productModel.value.reviewsCount = ((productReviewCount.value) + 1.0);
       log("reviewsCount :22:: ${productReviewSum.value}+${ratings.value} :: ${(productReviewSum.value + ratings.value)}");
       productModel.value.reviewsSum = (productReviewSum.value + ratings.value);
-      log("reviewsCount :33:: ${reviewProductAttributes}");
+      log("reviewsCount :33:: $reviewProductAttributes");
       productModel.value.reviewAttributes = reviewProductAttributes;
 
       log("reviewsCount :44:: ${vendorReviewCount.value}+1.0 :: ${((vendorReviewCount.value) + 1.0)}");
@@ -139,17 +143,22 @@ class RateProductController extends GetxController {
       vendorModel.value.reviewsSum = vendorReviewSum.value + ratings.value;
 
       if (reviewProductAttributes.isEmpty) {
-        reviewAttribute.forEach((key, value) {
-          ReviewsAttribute reviewsAttributeModel = ReviewsAttribute(reviewsCount: 1, reviewsSum: value);
-          reviewProductAttributes.addEntries([MapEntry(key, reviewsAttributeModel.toJson())]);
-        });
+        for (final key in reviewAttribute.keys.toList()) {
+          final attrScore = double.tryParse('${reviewAttribute[key] ?? 0}') ?? 0.0;
+          ReviewsAttribute reviewsAttributeModel = ReviewsAttribute(reviewsCount: 1, reviewsSum: attrScore);
+          reviewProductAttributes[key] = reviewsAttributeModel.toJson();
+        }
       } else {
-        reviewProductAttributes.forEach((key, value) {
-          ReviewsAttribute reviewsAttributeModel = ReviewsAttribute.fromJson(value);
-          reviewsAttributeModel.reviewsCount = ((reviewsAttributeModel.reviewsCount ?? 0.0) + 1.0);
-          reviewsAttributeModel.reviewsSum = ((reviewsAttributeModel.reviewsSum ?? 0.0) + reviewAttribute[key]);
-          reviewProductAttributes.addEntries([MapEntry(key, reviewsAttributeModel.toJson())]);
-        });
+        for (final key in reviewProductAttributes.keys.toList()) {
+          final raw = reviewProductAttributes[key];
+          if (raw is Map) {
+            ReviewsAttribute reviewsAttributeModel = ReviewsAttribute.fromJson(Map<String, dynamic>.from(raw));
+            reviewsAttributeModel.reviewsCount = ((reviewsAttributeModel.reviewsCount ?? 0.0) + 1.0);
+            final attrScore = double.tryParse('${reviewAttribute[key] ?? 0}') ?? 0.0;
+            reviewsAttributeModel.reviewsSum = ((reviewsAttributeModel.reviewsSum ?? 0.0) + attrScore);
+            reviewProductAttributes[key] = reviewsAttributeModel.toJson();
+          }
+        }
       }
 
       for (int i = 0; i < images.length; i++) {

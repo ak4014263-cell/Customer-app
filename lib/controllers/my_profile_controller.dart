@@ -1,17 +1,15 @@
 import 'dart:developer';
 
-import 'package:customer/constant/constant.dart';
-import 'package:customer/utils/fire_store_utils.dart';
+import 'package:customer/services/api_config.dart';
+import 'package:customer/services/api_service.dart';
 import 'package:customer/utils/preferences.dart';
 import 'package:get/get.dart';
-import 'package:http/http.dart' as http;
 
 class MyProfileController extends GetxController {
   RxBool isLoading = true.obs;
 
   @override
   void onInit() {
-    // TODO: implement onInit
     super.onInit();
     getThem();
   }
@@ -32,21 +30,12 @@ class MyProfileController extends GetxController {
   }
 
   Future<bool> deleteUserFromServer() async {
-    var url = '${Constant.websiteUrl}/api/delete-user';
     try {
-      var response = await http.post(
-        Uri.parse(url),
-        body: {
-          'uuid': FireStoreUtils.getCurrentUid(),
-        },
-      );
-      log("deleteUserFromServer :: ${response.body}");
-      if (response.statusCode == 200) {
-        return true;
-      } else {
-        return false;
-      }
+      final response = await ApiService().delete(ApiConfig.userMe);
+      log("deleteUserFromServer :: ${response.statusCode} ${response.body}");
+      return ApiService().isSuccess(response);
     } catch (e) {
+      log("deleteUserFromServer error: $e");
       return false;
     }
   }

@@ -8,10 +8,11 @@ import 'package:customer/app/maintenance_mode_screen/maintenance_mode_screen.dar
 import 'package:customer/app/on_boarding_screen.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/models/user_model.dart';
+import 'package:customer/services/auth_service_new.dart';
+import 'package:customer/services/socket_service.dart';
 import 'package:customer/utils/fire_store_utils.dart';
 import 'package:customer/utils/notification_service.dart';
 import 'package:customer/utils/preferences.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:get/get.dart';
 
@@ -31,6 +32,25 @@ class SplashController extends GetxController {
         if (Preferences.getBoolean(Preferences.isFinishOnBoardingKey) == false) {
           Get.offAll(const OnBoardingScreen());
         } else {
+          final authService = AuthServiceNew();
+          final isJwtLoggedIn = await authService.isLoggedIn();
+          if (isJwtLoggedIn) {
+            final userModel = await authService.getCurrentUser();
+            if (userModel != null && userModel.role == Constant.userRoleCustomer && userModel.active == true) {
+              Constant.userModel = userModel;
+              await SocketService().connect();
+              if (userModel.shippingAddress != null && userModel.shippingAddress!.isNotEmpty) {
+                Constant.selectedLocation = userModel.shippingAddress!.firstWhere(
+                  (element) => element.isDefault == true,
+                  orElse: () => userModel.shippingAddress!.first,
+                );
+                Get.offAll(const DashBoardScreen());
+              } else {
+                Get.offAll(const LocationPermissionScreen());
+              }
+              return;
+            }
+          }
           bool isLogin = await FireStoreUtils.isLogin();
           if (isLogin == true) {
             await FireStoreUtils.getUserProfile(FireStoreUtils.getCurrentUid()).then((value) async {
@@ -49,6 +69,13 @@ class SplashController extends GetxController {
                     );
                     RemoteMessage? initialMessage = await FirebaseMessaging.instance.getInitialMessage();
                     if (initialMessage != null && initialMessage.data['type'] != null) {
+                      final String msgType = initialMessage.data['type']?.toString() ?? '';
+                      final String chatRole = initialMessage.data['chatType']?.toString() ?? '';
+                      await NotificationService().handleMessageClick(
+                        type: msgType,
+                        role: chatRole,
+                        isBgApp: false,
+                      );
                     } else if (userModel.shippingAddress != null && userModel.shippingAddress!.isNotEmpty) {
                       if (userModel.shippingAddress!.where((element) => element.isDefault == true).isNotEmpty) {
                         Constant.selectedLocation = userModel.shippingAddress!.where((element) => element.isDefault == true).single;
@@ -60,17 +87,20 @@ class SplashController extends GetxController {
                       Get.offAll(const LocationPermissionScreen());
                     }
                   } else {
-                    await FirebaseAuth.instance.signOut();
+                    await AuthServiceNew().logout();
                     Get.offAll(const LoginScreen());
                   }
                 } else {
-                  await FirebaseAuth.instance.signOut();
+                  await AuthServiceNew().logout();
                   Get.offAll(const LoginScreen());
                 }
+              } else {
+                await AuthServiceNew().logout();
+                Get.offAll(const LoginScreen());
               }
             });
           } else {
-            await FirebaseAuth.instance.signOut();
+            await AuthServiceNew().logout();
             Get.offAll(const LoginScreen());
           }
         }

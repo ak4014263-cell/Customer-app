@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:customer/utils/timestamp.dart';
 import 'package:customer/models/user_model.dart';
 import 'package:customer/models/vendor_model.dart';
 
@@ -43,23 +43,22 @@ class DineInBookingModel {
       this.discountType});
 
   DineInBookingModel.fromJson(Map<String, dynamic> json) {
-    print(json['id']);
-    discount = json['discount'];
+    discount = json['discount']?.toString();
     id = json['id'];
     guestPhone = json['guestPhone'];
     guestFirstName = json['guestFirstName'];
     status = json['status'];
     author = json['author'] != null ? UserModel.fromJson(json['author']) : null;
     guestEmail = json['guestEmail'];
-    vendorID = json['vendorID'];
+    vendorID = json['vendorID'] ?? json['vendorId'];
     occasion = json['occasion'];
-    authorID = json['authorID'];
+    authorID = json['authorID'] ?? json['customerId'];
     specialRequest = json['specialRequest'];
-    date = json['date'];
-    totalGuest = json['totalGuest'].toString();
+    date = Timestamp.parse(json['date']);
+    totalGuest = (json['totalGuest'] ?? json['totalGuests'] ?? '').toString();
     vendor = json['vendor'] != null ? VendorModel.fromJson(json['vendor']) : null;
     firstVisit = json['firstVisit'];
-    createdAt = json['createdAt'];
+    createdAt = Timestamp.parse(json['createdAt']);
     guestLastName = json['guestLastName'];
     discountType = json['discountType'];
   }

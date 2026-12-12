@@ -6,7 +6,6 @@ import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/themes/responsive.dart';
 import 'package:customer/themes/round_button_fill.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
-import 'package:customer/utils/dynamic_traslator.dart';
 import 'package:customer/utils/network_image_widget.dart';
 import 'package:customer/widget/my_separator.dart';
 import 'package:dotted_border/dotted_border.dart';
@@ -268,7 +267,7 @@ class RateProductScreen extends StatelessWidget {
     );
   }
 
-  buildBottomSheet(BuildContext context, RateProductController controller) {
+  Future<dynamic> buildBottomSheet(BuildContext context, RateProductController controller) {
     return showModalBottomSheet(
         context: context,
         builder: (context) {

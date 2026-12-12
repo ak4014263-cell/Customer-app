@@ -3,12 +3,11 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:cloud_firestore/cloud_firestore.dart' hide Constant;
-import 'package:customer/constant/collection_name.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/models/order_model.dart';
 import 'package:customer/models/user_model.dart';
 import 'package:customer/services/driver_tracking_api.dart';
+import 'package:customer/services/socket_service.dart';
 import 'package:customer/utils/fire_store_utils.dart';
 import 'package:flutter/material.dart';
 
@@ -23,7 +22,7 @@ class LiveTrackingController extends GetxController {
   GoogleMapController? mapController;
   final flutterMap.MapController osmMapController = flutterMap.MapController();
 
-  StreamSubscription<DocumentSnapshot>? _orderSubscription;
+  StreamSubscription? _orderSubscription;
   Timer? _driverLocationPollTimer;
   String? _polledDriverId;
   bool _locationPollInFlight = false;
@@ -44,6 +43,12 @@ class LiveTrackingController extends GetxController {
   void onClose() {
     _orderSubscription?.cancel();
     _orderSubscription = null;
+    if (orderModel.value.id != null) {
+      SocketService().unsubscribeOrder(orderModel.value.id!);
+    }
+    // Remove only this screen's listener: My Orders / Order Details keep theirs.
+    _stopOrderUpdates?.call();
+    _stopOrderUpdates = null;
     _stopDriverLocationPolling();
     mapController = null;
     _cancelGoogleAnim();
@@ -52,6 +57,7 @@ class LiveTrackingController extends GetxController {
   }
 
   // ---------- existing reactive fields ----------
+  void Function()? _stopOrderUpdates;
   Rx<OrderModel> orderModel = OrderModel().obs;
   Rx<UserModel> driverUserModel = UserModel().obs;
   RxBool isLoading = true.obs;
@@ -79,50 +85,59 @@ class LiveTrackingController extends GetxController {
   // Movement threshold (meters) below which we snap instead of animate
   final double snapThresholdMeters = 0.5;
 
-  // ---------- initialization from arguments & Firestore listeners ----------
+  void _handleOrderUpdate(OrderModel orderModelStream) {
+    orderModel.value = orderModelStream;
+
+    if (orderModel.value.isShiprocketPartner) {
+      _stopDriverLocationPolling();
+      _applyShiprocketRiderFromOrder();
+    } else {
+      final String? driverId = orderModel.value.driverID;
+      if (driverId != null && driverId.isNotEmpty) {
+        if (Constant.useRedisDriverTracking) {
+          _ensureDriverLocationPolling(driverId);
+        } else {
+          _startLegacyDriverUserListener(driverId);
+        }
+      } else {
+        _stopDriverLocationPolling();
+        driverLocationAvailable.value = false;
+      }
+    }
+
+    if (orderModel.value.status == Constant.orderCompleted) {
+      _cancelGoogleAnim();
+      _cancelOsmAnim();
+      _stopDriverLocationPolling();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!isClosed && (Get.key.currentState?.canPop() ?? false)) {
+          Get.back();
+        }
+      });
+    }
+  }
+
+  // ---------- initialization from arguments & Socket listeners ----------
   Future<void> getArgument() async {
     dynamic argumentData = Get.arguments;
     if (argumentData != null) {
       orderModel.value = argumentData['orderModel'];
+      _handleOrderUpdate(orderModel.value);
 
-      await _orderSubscription?.cancel();
-      _orderSubscription = FireStoreUtils.fireStore
-          .collection(CollectionName.restaurantOrders)
-          .doc(orderModel.value.id)
-          .snapshots()
-          .listen((event) {
-        if (event.data() == null) {
-          return;
-        }
-
-        final OrderModel orderModelStream = OrderModel.fromJson(event.data()!);
-        orderModel.value = orderModelStream;
-
-        if (orderModel.value.isShiprocketPartner) {
-          // Partner rider location comes from order.shiprocket.rider (webhook updates).
-          _stopDriverLocationPolling();
-          _applyShiprocketRiderFromOrder();
-        } else {
-          final String? driverId = orderModel.value.driverID;
-          if (driverId != null && driverId.isNotEmpty) {
-            if (Constant.useRedisDriverTracking) {
-              _ensureDriverLocationPolling(driverId);
-            } else {
-              _startLegacyDriverUserListener(driverId);
+      final oid = orderModel.value.id;
+      if (oid != null && oid.isNotEmpty) {
+        await SocketService().connect();
+        SocketService().subscribeOrder(oid);
+        _stopOrderUpdates?.call();
+        _stopOrderUpdates = SocketService().onOrderUpdate((data) {
+          if (data is Map) {
+            final map = Map<String, dynamic>.from(data);
+            if (map['id']?.toString() == oid || map['_id']?.toString() == oid) {
+              _handleOrderUpdate(OrderModel.fromJson(map));
             }
-          } else {
-            _stopDriverLocationPolling();
-            driverLocationAvailable.value = false;
           }
-        }
-
-        if (orderModel.value.status == Constant.orderCompleted) {
-          _cancelGoogleAnim();
-          _cancelOsmAnim();
-          _stopDriverLocationPolling();
-          Get.back();
-        }
-      });
+        });
+      }
 
       // First paint for Shiprocket before next snapshot.
       if (orderModel.value.isShiprocketPartner) {
@@ -202,12 +217,13 @@ class LiveTrackingController extends GetxController {
 
   StreamSubscription? _legacyDriverSubscription;
 
-  /// Rollback path: previous nested users/{driverId} snapshots.
   void _startLegacyDriverUserListener(String driverId) {
     _legacyDriverSubscription?.cancel();
-    _legacyDriverSubscription = FireStoreUtils.fireStore.collection(CollectionName.users).doc(driverId).snapshots().listen((event) {
-      if (event.data() != null) {
-        driverUserModel.value = UserModel.fromJson(event.data()!);
+    _legacyDriverSubscription = Stream.periodic(const Duration(seconds: 5))
+        .asyncMap((_) => FireStoreUtils.getUserProfile(driverId))
+        .listen((driver) {
+      if (driver != null) {
+        driverUserModel.value = driver;
         final lat = driverUserModel.value.location?.latitude;
         final lng = driverUserModel.value.location?.longitude;
         if (lat != null && lng != null) {
@@ -413,6 +429,7 @@ class LiveTrackingController extends GetxController {
       }
 
       // Set markers depending on order status
+      markers.clear();
       final driverLat = driverUserModel.value.location?.latitude;
       final driverLng = driverUserModel.value.location?.longitude;
       if (orderModel.value.status == Constant.orderShipped) {
@@ -488,10 +505,17 @@ class LiveTrackingController extends GetxController {
   // ---------- Camera utilities ----------
   Future<void> updateCameraLocation() async {
     if (mapController == null) return;
+    final lat = driverUserModel.value.location?.latitude;
+    final lng = driverUserModel.value.location?.longitude;
+    if (lat == null || lng == null) return;
     try {
       await mapController?.animateCamera(
         CameraUpdate.newCameraPosition(
-          CameraPosition(target: LatLng(driverUserModel.value.location!.latitude!, driverUserModel.value.location!.longitude!), zoom: 15, bearing: double.parse('${driverUserModel.value.rotation!}')),
+          CameraPosition(
+            target: LatLng(lat, lng),
+            zoom: 15,
+            bearing: double.tryParse('${driverUserModel.value.rotation ?? ''}') ?? 0.0,
+          ),
         ),
       );
     } catch (_) {}

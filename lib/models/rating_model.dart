@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:customer/utils/timestamp.dart';
 
 class RatingModel {
   String? id;
@@ -32,20 +32,26 @@ class RatingModel {
   });
 
   factory RatingModel.fromJson(Map<String, dynamic> parsedJson) {
+    final customer = parsedJson['customer'] is Map ? parsedJson['customer'] as Map : null;
+    final customerName = customer != null
+        ? '${customer['firstName'] ?? ''} ${customer['lastName'] ?? ''}'.trim()
+        : '';
     return RatingModel(
         comment: parsedJson['comment'] ?? '',
-        photos: parsedJson['photos'] ?? [],
-        rating: double.parse(parsedJson['rating'].toString()),
-        id: parsedJson['Id'] ?? '',
-        orderId: parsedJson['orderid'] ?? '',
-        vendorId: parsedJson['VendorId'] ?? '',
+        photos: parsedJson['photos'] is List ? parsedJson['photos'] : [],
+        rating: double.tryParse('${parsedJson['rating'] ?? 0}') ?? 0.0,
+        id: parsedJson['Id'] ?? parsedJson['id'] ?? '',
+        orderId: parsedJson['orderid'] ?? parsedJson['orderId'] ?? '',
+        vendorId: parsedJson['VendorId'] ?? parsedJson['vendorId'] ?? '',
         productId: parsedJson['productId'] ?? '',
         driverId: parsedJson['driverId'] ?? '',
-        customerId: parsedJson['CustomerId'] ?? '',
-        uname: parsedJson['uname'] ?? '',
-        reviewAttributes: parsedJson['reviewAttributes'] ?? {},
-        createdAt: parsedJson['createdAt'] ?? Timestamp.now(),
-        profile: parsedJson['profile'] ?? '');
+        customerId: parsedJson['CustomerId'] ?? parsedJson['customerId'] ?? '',
+        uname: parsedJson['uname'] ?? customerName,
+        reviewAttributes: parsedJson['reviewAttributes'] is Map
+            ? Map<String, dynamic>.from(parsedJson['reviewAttributes'])
+            : {},
+        createdAt: Timestamp.parse(parsedJson['createdAt']) ?? Timestamp.now(),
+        profile: parsedJson['profile'] ?? customer?['profilePictureUrl'] ?? '');
   }
 
   Map<String, dynamic> toJson() {

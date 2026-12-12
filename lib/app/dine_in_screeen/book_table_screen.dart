@@ -422,7 +422,7 @@ class BookTableScreen extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 TranslatedText(
-                                  "${Constant.userModel!.fullName()}",
+                                  Constant.userModel!.fullName(),
                                   style: TextStyle(
                                     fontSize: 16,
                                     color: themeChange.getThem() ? AppThemeData.grey50 : AppThemeData.grey900,

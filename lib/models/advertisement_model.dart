@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:customer/utils/timestamp.dart';
 
 class AdvertisementModel {
   String? coverImage;
@@ -48,23 +48,23 @@ class AdvertisementModel {
   factory AdvertisementModel.fromJson(Map<String, dynamic> json) {
     return AdvertisementModel(
         coverImage: json['coverImage'],
-        createdAt: json['createdAt'],
+        createdAt: Timestamp.parse(json['createdAt']),
         description: json['description'],
-        endDate: json['endDate'],
+        endDate: Timestamp.parse(json['endDate']),
         id: json['id'],
         paymentStatus: json['paymentStatus'],
-        priority: json['priority'],
+        priority: json['priority']?.toString(),
         profileImage: json['profileImage'],
         showRating: json['showRating'],
         showReview: json['showReview'],
-        startDate: json['startDate'],
+        startDate: Timestamp.parse(json['startDate']),
         status: json['status'],
         title: json['title'],
         type: json['type'],
         vendorId: json['vendorId'],
         video: json['video'],
         isPaused: json['isPaused'],
-        updatedAt: json['updatedAt'],
+        updatedAt: Timestamp.parse(json['updatedAt']),
         canceledNote: json['canceledNote'],
         pauseNote: json['pauseNote']);
   }

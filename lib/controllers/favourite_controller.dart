@@ -1,4 +1,3 @@
-import 'package:customer/constant/collection_name.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/models/favourite_item_model.dart';
 import 'package:customer/models/favourite_model.dart';
@@ -19,7 +18,6 @@ class FavouriteController extends GetxController {
 
   @override
   void onInit() {
-    // TODO: implement onInit
 
     super.onInit();
     getData();
@@ -74,9 +72,8 @@ class FavouriteController extends GetxController {
           (value) async {
             if (value != null && value.publish == true) {
               if (Constant.isSubscriptionModelApplied == true || Constant.adminCommission?.isEnabled == true) {
-                await FireStoreUtils.fireStore.collection(CollectionName.vendors).doc(value.vendorID.toString()).get().then((value1) async {
-                  if (value1.exists) {
-                    VendorModel vendorModel = VendorModel.fromJson(value1.data()!);
+                await FireStoreUtils.getVendorById(value.vendorID.toString()).then((vendorModel) async {
+                  if (vendorModel != null) {
                     if (vendorModel.subscriptionPlan != null) {
                       if (vendorModel.subscriptionTotalOrders == "-1") {
                         favouriteFoodList.add(value);

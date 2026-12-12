@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart' hide Constant;
+import 'package:customer/utils/timestamp.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/models/gift_cards_order_model.dart';
 import 'package:customer/utils/fire_store_utils.dart';
@@ -15,14 +15,14 @@ class HistoryGiftCardController extends GetxController {
     super.onInit();
   }
 
-  getData() async {
+  Future<void> getData() async {
     await FireStoreUtils.getGiftHistory().then((value) {
       giftCardsOrderList.value = value;
     });
     isLoading.value = false;
   }
 
-  updateList(int index) {
+  void updateList(int index) {
     GiftCardsOrderModel giftCardsOrderModel = giftCardsOrderList[index];
     giftCardsOrderModel.isPasswordShow = giftCardsOrderModel.isPasswordShow == true ? false : true;
 

@@ -11,7 +11,6 @@ import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/themes/responsive.dart';
 import 'package:customer/themes/round_button_fill.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
-import 'package:customer/utils/dynamic_traslator.dart';
 import 'package:customer/utils/fire_store_utils.dart';
 import 'package:customer/utils/network_image_widget.dart';
 import 'package:customer/utils/translation_notifier.dart';
@@ -303,6 +302,7 @@ class OrderScreen extends StatelessWidget {
                         TranslatedText(
                           Constant.statusDisplayLabel(
                             status: orderModel.status.toString(),
+                            stage: orderModel.stageLabel,
                           ),
                           textAlign: TextAlign.right,
                           style: TextStyle(
@@ -344,12 +344,12 @@ class OrderScreen extends StatelessWidget {
                 height: 10,
               ),
               ListView.builder(
-                itemCount: orderModel.products!.length,
+                itemCount: (orderModel.products ?? []).length,
                 shrinkWrap: true,
                 padding: EdgeInsets.zero,
                 physics: const NeverScrollableScrollPhysics(),
                 itemBuilder: (context, index) {
-                  CartProductModel cartProduct = orderModel.products![index];
+                  CartProductModel cartProduct = (orderModel.products ?? [])[index];
                   return Row(
                     children: [
                       Expanded(
@@ -364,9 +364,9 @@ class OrderScreen extends StatelessWidget {
                       ),
                       Text(
                         Constant.amountShow(
-                            amount: double.parse(cartProduct.discountPrice.toString()) <= 0
-                                ? (double.parse('${cartProduct.price ?? 0}') * double.parse('${cartProduct.quantity ?? 0}')).toString()
-                                : (double.parse('${cartProduct.discountPrice ?? 0}') * double.parse('${cartProduct.quantity ?? 0}')).toString()),
+                            amount: (double.tryParse(cartProduct.discountPrice ?? '') ?? 0.0) <= 0
+                                ? ((double.tryParse(cartProduct.price ?? '0') ?? 0.0) * (double.tryParse('${cartProduct.quantity ?? 0}') ?? 0.0)).toString()
+                                : ((double.tryParse(cartProduct.discountPrice ?? '0') ?? 0.0) * (double.tryParse('${cartProduct.quantity ?? 0}') ?? 0.0)).toString()),
                         style: TextStyle(
                           color: themeChange.getThem() ? AppThemeData.grey50 : AppThemeData.grey900,
                           fontFamily: AppThemeData.semiBold,

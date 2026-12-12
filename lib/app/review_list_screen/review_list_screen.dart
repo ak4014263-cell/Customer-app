@@ -1,5 +1,4 @@
 import 'package:customer/app/chat_screens/full_screen_image_viewer.dart';
-import 'package:customer/constant/collection_name.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/controllers/review_list_controller.dart';
 import 'package:customer/models/product_model.dart';
@@ -73,8 +72,8 @@ class ReviewListScreen extends StatelessWidget {
                                       ),
                                       Visibility(
                                         visible: ratingModel.productId != null,
-                                        child: FutureBuilder(
-                                            future: FireStoreUtils.fireStore.collection(CollectionName.vendorProducts).doc(ratingModel.productId?.split('~').first).get(),
+                                        child: FutureBuilder<ProductModel?>(
+                                            future: FireStoreUtils.getProductById(ratingModel.productId?.split('~').first ?? ''),
                                             builder: (context, snapshot) {
                                               if (snapshot.connectionState == ConnectionState.waiting) {
                                                 return const TranslatedText('');
@@ -84,7 +83,7 @@ class ReviewListScreen extends StatelessWidget {
                                                 } else if (snapshot.data == null) {
                                                   return const TranslatedText('');
                                                 } else if (snapshot.data != null) {
-                                                  ProductModel model = ProductModel.fromJson(snapshot.data!.data()!);
+                                                  ProductModel model = snapshot.data!;
                                                   return TranslatedText(
                                                     '${'Rate for'} - ${model.name ?? ''}',
                                                     style: TextStyle(color: themeChange.getThem() ? AppThemeData.grey50 : AppThemeData.grey900, fontSize: 14, fontFamily: AppThemeData.semiBold),
@@ -139,8 +138,8 @@ class ReviewListScreen extends StatelessWidget {
                                               padding: const EdgeInsets.symmetric(vertical: 2),
                                               child: Row(
                                                 children: [
-                                                  FutureBuilder(
-                                                      future: FireStoreUtils.fireStore.collection(CollectionName.reviewAttributes).doc(key).get(),
+                                                  FutureBuilder<ReviewAttributeModel?>(
+                                                      future: FireStoreUtils.getVendorReviewAttribute(key),
                                                       builder: (context, snapshot) {
                                                         if (snapshot.connectionState == ConnectionState.waiting) {
                                                           return const TranslatedText('');
@@ -150,7 +149,7 @@ class ReviewListScreen extends StatelessWidget {
                                                           } else if (snapshot.data == null) {
                                                             return const TranslatedText('');
                                                           } else {
-                                                            ReviewAttributeModel model = ReviewAttributeModel.fromJson(snapshot.data!.data()!);
+                                                            ReviewAttributeModel model = snapshot.data!;
                                                             return Expanded(
                                                               child: TranslatedText(
                                                                 model.title.toString(),

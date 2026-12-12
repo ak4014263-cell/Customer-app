@@ -5,7 +5,6 @@ import 'package:customer/controllers/change_language_controller.dart';
 import 'package:customer/services/localization_service.dart';
 import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
-import 'package:customer/utils/dynamic_traslator.dart';
 import 'package:customer/utils/network_image_widget.dart';
 import 'package:customer/utils/preferences.dart';
 import 'package:flutter/material.dart';

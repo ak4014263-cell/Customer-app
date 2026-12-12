@@ -4,8 +4,13 @@ import 'dart:math' as math;
 import 'dart:math';
 import 'dart:ui' as ui;
 
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:customer/services/api_config.dart';
+import 'package:customer/utils/timestamp.dart';
+import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+import 'package:mime/mime.dart';
 import 'package:customer/constant/show_toast_dialog.dart';
+import 'package:customer/services/api_service.dart';
 import 'package:customer/models/admin_commission.dart';
 import 'package:customer/models/cart_product_model.dart';
 import 'package:customer/models/coupon_model.dart';
@@ -25,7 +30,6 @@ import 'package:customer/utils/fire_store_utils.dart';
 import 'package:customer/utils/preferences.dart';
 import 'package:customer/widget/permission_dialog.dart';
 import 'package:customer/widget/place_picker/selected_location_model.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:customer/widget/translated_text.dart';
@@ -35,8 +39,6 @@ import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:intl/intl.dart';
-import 'package:mailer/mailer.dart';
-import 'package:mailer/smtp_server.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
@@ -97,6 +99,7 @@ class Constant {
   static const String orderCancelled = "Order Cancelled";
   static const String customerCancelled = "customer_cancelled";
   static const String driverPending = "Driver Pending";
+  static const String driverAccepted = "Driver Accepted";
   static const String driverRejected = "Driver Rejected";
   static const String orderShipped = "Order Shipped";
   static const String orderInTransit = "In Transit";
@@ -285,35 +288,21 @@ class Constant {
     }
   }
 
-  static String statusDisplayLabel({required String? status}) {
+  static String statusDisplayLabel({required String? status, String? stage}) {
+    // While a driver has the order the backend sends a finer step (Order Ready, Driver at Restaurant ...).
+    if (stage != null && stage.isNotEmpty && (status == "Driver Accepted" || status == "Order Shipped" || status == "In Transit")) {
+      return stage;
+    }
     if (status == noRiderAvailable) {
       return "Finding a delivery partner for you…";
     }
     return status ?? "";
   }
 
+  /// Adds automatic 3% platform markup on food item price.
   static String productCommissionPrice(VendorModel vendorModel, String price) {
-    String commission = "0";
-    if (adminCommission!.isEnabled == true) {
-      if (vendorModel.adminCommission == null) {
-        if (adminCommission!.commissionType!.toLowerCase() == "Percent".toLowerCase() || adminCommission!.commissionType?.toLowerCase() == "Percentage".toLowerCase()) {
-          commission = (double.parse(price) + (double.parse(price) * double.parse(adminCommission!.amount.toString()) / 100)).toString();
-        } else {
-          commission = (double.parse(price) + double.parse(adminCommission!.amount.toString())).toString();
-        }
-      } else {
-        if (vendorModel.adminCommission!.commissionType!.toLowerCase() == "Percent".toLowerCase() || vendorModel.adminCommission!.commissionType?.toLowerCase() == "Percentage".toLowerCase()) {
-          commission = (double.
-          parse(price) + (double.parse(price) * double.parse(vendorModel.adminCommission!.amount.toString()) / 100)).toString();
-        } else {
-          commission = (double.parse(price) + double.parse(vendorModel.adminCommission!.amount.toString())).toString();
-        }
-      }
-    } else {
-      commission = price;
-    }
-
-    return commission;
+    final basePrice = double.tryParse(price) ?? 0.0;
+    return (basePrice + (basePrice * 3 / 100)).toString();
   }
 
   static double calculateTax({String? amount, TaxModel? taxModel}) {
@@ -442,10 +431,59 @@ class Constant {
   }
 
   static Future<String> uploadUserImageToFireStorage(File image, String filePath, String fileName) async {
-    Reference upload = FirebaseStorage.instance.ref().child('$filePath/$fileName');
-    UploadTask uploadTask = upload.putFile(image);
-    var downloadUrl = await (await uploadTask.whenComplete(() {})).ref.getDownloadURL();
-    return downloadUrl.toString();
+    print("uploadUserImageToFireStorage: Starting upload...");
+    print("  File path: ${image.path}");
+    print("  Storage folder: $filePath");
+    print("  File name: $fileName");
+    
+    final token = Preferences.getString(Preferences.accessToken);
+    if (token.isEmpty) {
+      throw Exception('No access token available. Please login again.');
+    }
+    
+    final uploadUrl = '${ApiConfig.baseUrl}${ApiConfig.upload}';
+    print("  Upload URL: $uploadUrl");
+    
+    final request = http.MultipartRequest('POST', Uri.parse(uploadUrl));
+    request.headers['Authorization'] = 'Bearer $token';
+    request.fields['folder'] = filePath;
+    
+    final mimeType = lookupMimeType(image.path) ?? 'image/jpeg';
+    print("  MIME type: $mimeType");
+    
+    request.files.add(await http.MultipartFile.fromPath(
+      'file',
+      image.path,
+      filename: fileName,
+      contentType: MediaType.parse(mimeType),
+    ));
+    
+    print("  Sending multipart request...");
+    final streamedResponse = await request.send();
+    final response = await http.Response.fromStream(streamedResponse);
+    
+    print("  Response status: ${response.statusCode}");
+    print("  Response body: ${response.body}");
+    
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final data = jsonDecode(response.body);
+      
+      // Try different response formats
+      if (data is Map && data['url'] != null) {
+        final url = data['url'].toString();
+        print("  Upload successful! URL: $url");
+        return url;
+      }
+      if (data is Map && data['data'] is Map && data['data']['url'] != null) {
+        final url = data['data']['url'].toString();
+        print("  Upload successful! URL: $url");
+        return url;
+      }
+      
+      print("  Upload response doesn't contain expected URL format");
+    }
+    
+    throw Exception('Failed to upload file (${response.statusCode}): ${response.body}');
   }
 
   static Future<void> makePhoneCall(String phoneNumber) async {
@@ -461,7 +499,7 @@ class Constant {
     await launchUrl(launchUri);
   }
 
-  launchURL(Uri url) async {
+  Future<void> launchURL(Uri url) async {
     if (!await launchUrl(
       url,
       mode: LaunchMode.externalApplication,
@@ -566,7 +604,7 @@ class Constant {
     return "#${(orderId).substring(orderId.length - 10)}";
   }
 
-  static checkPermission({required BuildContext context, required Function() onTap}) async {
+  static Future<void> checkPermission({required BuildContext context, required Function() onTap}) async {
     LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
@@ -601,40 +639,23 @@ class Constant {
     return (crossings % 2 != 0);
   }
 
-  static final smtpServer = SmtpServer(mailSettings!.host.toString(),
-      username: mailSettings!.userName.toString(), password: mailSettings!.password.toString(), port: 465, ignoreBadCertificate: false, ssl: true, allowInsecure: true);
-
+  /// Sends an e-mail through the server (the SMTP account saved in the admin panel). The password never reaches the app.
   static Future<void> sendMail({String? subject, String? body, bool? isAdmin = false, List<dynamic>? recipients}) async {
-    // Create our message.
-    if (mailSettings != null) {
-      if (isAdmin == true) {
-        recipients!.add(mailSettings!.userName.toString());
+    try {
+      final api = ApiService();
+      final response = await api.post('/mail/send', {
+        'subject': subject ?? '',
+        'body': body ?? '',
+        'recipients': (recipients ?? []).map((e) => e.toString()).toList(),
+        'isAdmin': isAdmin == true,
+      });
+      if (!api.isSuccess(response)) {
+        print('Message not sent: ${response.statusCode} ${response.body}');
       }
-      final message = Message()
-        ..from = Address(mailSettings!.userName.toString(), mailSettings!.fromName.toString())
-        ..recipients = recipients!
-        ..subject = subject
-        ..text = body
-        ..html = body;
-
-      try {
-        final sendReport = await send(message, smtpServer);
-        print('Message sent: $sendReport');
-      } on MailerException catch (e) {
-        print(e);
-        print('Message not sent.');
-        for (var p in e.problems) {
-          print('Problem: ${p.code}: ${p.msg}');
-        }
-      }
+    } catch (e) {
+      print('Message not sent: $e');
     }
-
-    // var connection = PersistentConnection(smtpServer);
-    //
-    // // Send the first message
-    // await connection.send(message);
   }
-
   static Uri createCoordinatesUrl(double latitude, double longitude, [String? label]) {
     Uri uri;
     if (kIsWeb) {
@@ -948,21 +969,39 @@ class Constant {
     return "${estimatedTime.toStringAsFixed(2)} minutes";
   }
 
+  /// Whether the restaurant can take an order right now.
+  ///
+  /// Mirrors the backend rule (`isOpenNow`) so the closed badge the customer sees is exactly what
+  /// checkout accepts: the restaurant must be active and switched on by its owner, and (when it has
+  /// working hours) the current time must fall inside one of today's time slots. A restaurant with
+  /// no working hours at all counts as always open.
   static bool statusCheckOpenORClose({required VendorModel vendorModel}) {
+    if (vendorModel.active == false) return false;
+    if (vendorModel.reststatus == false) return false;
+
+    final hours = vendorModel.workingHours ?? [];
+    if (hours.isEmpty) return true;
+
     final now = DateTime.now();
-    var day = DateFormat('EEEE', 'en_US').format(now);
-    var date = DateFormat('dd-MM-yyyy').format(now);
-    for (var element in vendorModel.workingHours ?? []) {
-      if (day == element.day.toString()) {
-        if (element.timeslot!.isNotEmpty) {
-          for (var element in element.timeslot!) {
-            var start = DateFormat("dd-MM-yyyy HH:mm").parse("$date ${element.from}");
-            var end = DateFormat("dd-MM-yyyy HH:mm").parse("$date ${element.to}");
-            if (isCurrentDateInRange(start, end)) {
-              return true;
-            }
-          }
-        }
+    final today = DateFormat('EEEE', 'en_US').format(now);
+    final todayHours = hours.where((h) => h.day.toString() == today);
+    if (todayHours.isEmpty) return false;
+
+    int toMinutes(String? hhmm) {
+      final parts = (hhmm ?? '').split(':');
+      final h = int.tryParse(parts.isNotEmpty ? parts[0].trim() : '') ?? 0;
+      final m = int.tryParse(parts.length > 1 ? parts[1].trim() : '') ?? 0;
+      return h * 60 + m;
+    }
+
+    final nowMinutes = now.hour * 60 + now.minute;
+    for (final day in todayHours) {
+      for (final slot in day.timeslot ?? <Timeslot>[]) {
+        final from = toMinutes(slot.from);
+        final to = toMinutes(slot.to);
+        // A slot that ends before it starts runs past midnight.
+        final open = to > from ? (nowMinutes >= from && nowMinutes < to) : (nowMinutes >= from || nowMinutes < to);
+        if (open) return true;
       }
     }
     return false;

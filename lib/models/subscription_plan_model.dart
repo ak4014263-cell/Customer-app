@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:customer/utils/timestamp.dart';
 
 class SubscriptionPlanModel {
   Timestamp? createdAt;
@@ -34,20 +34,22 @@ class SubscriptionPlanModel {
 
   factory SubscriptionPlanModel.fromJson(Map<String, dynamic> json) {
     return SubscriptionPlanModel(
-      createdAt: json['createdAt'],
+      createdAt: Timestamp.parse(json['createdAt']),
       description: json['description'],
-      expiryDay: json['expiryDay'],
-      features: json['features'] == null ? null : Features.fromJson(json['features']),
+      expiryDay: (json['expiryDay'] ?? json['expiryDays'])?.toString(),
+      features: json['features'] is Map ? Features.fromJson(Map<String, dynamic>.from(json['features'])) : null,
       id: json['id'],
-      isEnable: json['isEnable'],
-      itemLimit: json['itemLimit'],
-      orderLimit: json['orderLimit'],
+      isEnable: json['isEnable'] ?? json['isEnabled'],
+      itemLimit: json['itemLimit']?.toString(),
+      orderLimit: json['orderLimit']?.toString(),
       name: json['name'],
-      price: json['price'],
-      place: json['place'],
+      price: json['price']?.toString(),
+      place: json['place']?.toString(),
       image: json['image'],
       type: json['type'],
-      planPoints: json['plan_points'] == null ? [] : List<String>.from(json['plan_points']),
+      planPoints: (json['plan_points'] ?? json['planPoints']) == null
+          ? []
+          : List<String>.from(json['plan_points'] ?? json['planPoints']),
     );
   }
 

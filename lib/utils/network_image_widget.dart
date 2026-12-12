@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:customer/constant/constant.dart';
+import 'package:customer/services/api_config.dart';
 import 'package:flutter/material.dart';
 
 class NetworkImageWidget extends StatelessWidget {
@@ -24,7 +25,14 @@ class NetworkImageWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = imageUrl.trim();
+    var url = imageUrl.trim();
+    if (url.startsWith('/uploads/')) {
+      url = '${ApiConfig.socketUrl}$url';
+    } else if (url.startsWith('http://localhost:4000/')) {
+      url = url.replaceFirst('http://localhost:4000', ApiConfig.socketUrl);
+    } else if (url.startsWith('http://127.0.0.1:4000/')) {
+      url = url.replaceFirst('http://127.0.0.1:4000', ApiConfig.socketUrl);
+    }
     final hasUrl = url.isNotEmpty && url != 'null';
 
     Widget placeholder = Image.asset(

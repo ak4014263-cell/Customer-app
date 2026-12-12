@@ -5,8 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Feature flag — set false to force Firestore-only catalog reads.
-const bool kUseCatalogCache = true;
+/// Feature flag — legacy Firebase Cloud Functions catalog cache disabled for self-hosted backend.
+const bool kUseCatalogCache = false;
 
 /// Background / warm-path timeout. Cold starts + India↔us-central1 often exceed 4s.
 const Duration kCatalogCfTimeout = Duration(seconds: 20);

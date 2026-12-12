@@ -4,7 +4,6 @@ import 'package:customer/controllers/dash_board_controller.dart';
 import 'package:customer/controllers/wallet_controller.dart';
 import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
-import 'package:customer/utils/dynamic_traslator.dart';
 import 'package:customer/utils/translation_notifier.dart';
 import 'package:flutter/material.dart';
 

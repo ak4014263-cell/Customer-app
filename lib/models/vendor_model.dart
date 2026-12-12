@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:customer/utils/timestamp.dart';
 import 'package:customer/models/admin_commission.dart';
 import 'package:customer/models/subscription_plan_model.dart';
 
@@ -103,65 +103,139 @@ class VendorModel {
       this.menuVersion,
       this.menuUpdatedAt});
 
-  VendorModel.fromJson(Map<String, dynamic> json) {
-    author = json['author'];
-    dineInActive = json['dine_in_active'];
-    openDineTime = json['openDineTime'];
-    categoryID = json['categoryID'] is String ? [] : json['categoryID'] ?? [];
-    id = json['id'];
-    categoryPhoto = json['categoryPhoto'];
-    restaurantMenuPhotos = json['restaurantMenuPhotos'] ?? [];
-    if (json['workingHours'] != null) {
-      workingHours = <WorkingHours>[];
-      json['workingHours'].forEach((v) {
-        workingHours!.add(WorkingHours.fromJson(v));
-      });
+  static Timestamp? _parseTimestamp(dynamic value) {
+    if (value == null) return null;
+    if (value is Timestamp) return value;
+    if (value is String) {
+      final dt = DateTime.tryParse(value);
+      return dt != null ? Timestamp.fromDate(dt) : null;
     }
-    location = json['location'];
+    if (value is num) {
+      return Timestamp.fromMillisecondsSinceEpoch(value.toInt());
+    }
+    if (value is Map) {
+      final secs = value['seconds'] ?? value['_seconds'];
+      final nanos = value['nanoseconds'] ?? value['_nanoseconds'] ?? 0;
+      if (secs is num) {
+        return Timestamp(secs.toInt(), (nanos is num) ? nanos.toInt() : 0);
+      }
+    }
+    return null;
+  }
+
+  static num? _parseNum(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value;
+    return num.tryParse(value.toString());
+  }
+
+  static double? _parseDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString());
+  }
+
+  static List<dynamic> _parseList(dynamic value) {
+    if (value is List) return value;
+    return [];
+  }
+
+  VendorModel.fromJson(Map<String, dynamic> json) {
+    author = json['author'] ?? json['ownerId'];
+    dineInActive = json['dine_in_active'] ?? json['dineInActive'];
+    openDineTime = json['openDineTime'];
+    if (json['categoryID'] is List) {
+      categoryID = json['categoryID'];
+    } else if (json['categories'] is List) {
+      categoryID = (json['categories'] as List)
+          .map((c) => c is Map ? (c['id'] ?? c['categoryId']) : c)
+          .where((id) => id != null)
+          .toList();
+    } else {
+      categoryID = [];
+    }
+    id = json['id']?.toString();
+    categoryPhoto = json['categoryPhoto'];
+    restaurantMenuPhotos = _parseList(json['restaurantMenuPhotos'] ?? json['menuPhotos']);
+    if (json['workingHours'] is List) {
+      workingHours = <WorkingHours>[];
+      for (final v in json['workingHours']) {
+        if (v is Map<String, dynamic>) {
+          workingHours!.add(WorkingHours.fromJson(v));
+        } else if (v is Map) {
+          workingHours!.add(WorkingHours.fromJson(Map<String, dynamic>.from(v)));
+        }
+      }
+    }
+    location = json['location'] ?? json['address'];
     fcmToken = json['fcmToken'];
-    g = json['g'] != null ? G.fromJson(json['g']) : null;
-    hidephotos = json['hidephotos'];
-    reststatus = json['reststatus'];
+    g = json['g'] is Map ? G.fromJson(Map<String, dynamic>.from(json['g'])) : null;
+    hidephotos = json['hidephotos'] ?? json['hidePhotos'];
+    reststatus = json['reststatus'] ?? json['isOpen'] ?? json['openNow'];
     active = json['active'];
-    filters = json['filters'] != null ? Filters.fromJson(json['filters']) : null;
-    reviewsCount = json['reviewsCount'] ?? 0.0;
+    filters = json['filters'] is Map ? Filters.fromJson(Map<String, dynamic>.from(json['filters'])) : null;
+    reviewsCount = _parseNum(json['reviewsCount']) ?? 0.0;
     photo = json['photo'];
     description = json['description'];
-    walletAmount = json['walletAmount'];
+    walletAmount = _parseNum(json['walletAmount']);
     closeDineTime = json['closeDineTime'];
     zoneId = json['zoneId'];
-    createdAt = json['createdAt'];
-    longitude = double.parse(json['longitude'].toString());
-    enabledDiveInFuture = json['enabledDiveInFuture'];
+    createdAt = _parseTimestamp(json['createdAt']);
+    longitude = _parseDouble(json['longitude']) ?? 0.0;
+    enabledDiveInFuture = json['enabledDiveInFuture'] ?? json['enabledDineInFuture'];
     restaurantCost = json['restaurantCost']?.toString();
-    deliveryCharge = json['DeliveryCharge'] != null ? DeliveryCharge.fromJson(json['DeliveryCharge']) : null;
-    adminCommission = json['adminCommission'] != null ? AdminCommission.fromJson(json['adminCommission']) : null;
+    final dc = json['DeliveryCharge'] ?? json['deliveryCharge'];
+    deliveryCharge = dc is Map ? DeliveryCharge.fromJson(Map<String, dynamic>.from(dc)) : null;
+    adminCommission = json['adminCommission'] is Map
+        ? AdminCommission.fromJson(Map<String, dynamic>.from(json['adminCommission']))
+        : null;
     authorProfilePic = json['authorProfilePic'];
     authorName = json['authorName'];
-    phonenumber = json['phonenumber'];
-    if (json['specialDiscount'] != null) {
+    phonenumber = json['phonenumber'] ?? json['phone'];
+    if (json['specialDiscount'] is List) {
       specialDiscount = <SpecialDiscount>[];
-      json['specialDiscount'].forEach((v) {
-        specialDiscount!.add(SpecialDiscount.fromJson(v));
-      });
+      for (final v in json['specialDiscount']) {
+        if (v is Map<String, dynamic>) {
+          specialDiscount!.add(SpecialDiscount.fromJson(v));
+        } else if (v is Map) {
+          specialDiscount!.add(SpecialDiscount.fromJson(Map<String, dynamic>.from(v)));
+        }
+      }
     }
-    specialDiscountEnable = json['specialDiscountEnable'];
-    coordinates = json['coordinates'];
-    reviewsSum = json['reviewsSum'] ?? 0.0;
-    photos = json['photos'] ?? [];
+    specialDiscountEnable = json['specialDiscountEnable'] ?? json['specialDiscountEnabled'];
+    coordinates = json['coordinates'] is GeoPoint
+        ? json['coordinates']
+        : (json['coordinates'] is Map
+            ? GeoPoint(
+                _parseDouble(json['coordinates']['latitude']) ?? 0.0,
+                _parseDouble(json['coordinates']['longitude']) ?? 0.0,
+              )
+            : null);
+    reviewsSum = _parseNum(json['reviewsSum']) ?? 0.0;
+    photos = _parseList(json['photos']);
     title = json['title'];
-    categoryTitle = json['categoryTitle'] is String ? [] : json['categoryTitle'] ?? [];
-    latitude = double.parse(json['latitude'].toString());
+    if (json['categoryTitle'] is List) {
+      categoryTitle = json['categoryTitle'];
+    } else if (json['categories'] is List) {
+      categoryTitle = (json['categories'] as List)
+          .map((c) => c is Map ? (c['title'] ?? c['name']) : null)
+          .where((t) => t != null)
+          .toList();
+    } else {
+      categoryTitle = [];
+    }
+    latitude = _parseDouble(json['latitude']) ?? 0.0;
     subscriptionPlanId = json['subscriptionPlanId'];
-    subscriptionExpiryDate = json['subscriptionExpiryDate'];
-    subscriptionPlan = json['subscription_plan'] != null ? SubscriptionPlanModel.fromJson(json['subscription_plan']) : null;
-    subscriptionTotalOrders = json['subscriptionTotalOrders'];
+    subscriptionExpiryDate = _parseTimestamp(json['subscriptionExpiryDate'] ?? json['subscriptionExpiresAt']);
+    final sp = json['subscription_plan'] ?? json['subscriptionPlan'];
+    subscriptionPlan = sp is Map ? SubscriptionPlanModel.fromJson(Map<String, dynamic>.from(sp)) : null;
+    subscriptionTotalOrders = (json['subscriptionTotalOrders'] ?? json['subscriptionOrdersLeft'])?.toString();
     isSelfDelivery = json['isSelfDelivery'] ?? false;
-    packagingCharge = json['packagingCharge'] ?? "0";
+    packagingCharge = (json['packagingCharge'] ?? "0").toString();
     menuVersion = json['menuVersion'] is int
         ? json['menuVersion'] as int
         : int.tryParse(json['menuVersion']?.toString() ?? '');
-    menuUpdatedAt = json['menuUpdatedAt'];
+    menuUpdatedAt = _parseTimestamp(json['menuUpdatedAt']);
   }
 
   Map<String, dynamic> toJson() {
@@ -283,7 +357,15 @@ class G {
 
   G.fromJson(Map<String, dynamic> json) {
     geohash = json['geohash'];
-    geopoint = json['geopoint'];
+    final gp = json['geopoint'];
+    if (gp is GeoPoint) {
+      geopoint = gp;
+    } else if (gp is Map) {
+      geopoint = GeoPoint(
+        VendorModel._parseDouble(gp['latitude']) ?? 0.0,
+        VendorModel._parseDouble(gp['longitude']) ?? 0.0,
+      );
+    }
   }
 
   Map<String, dynamic> toJson() {
@@ -340,10 +422,13 @@ class DeliveryCharge {
   DeliveryCharge({this.minimumDeliveryChargesWithinKm, this.minimumDeliveryCharges, this.deliveryChargesPerKm, this.vendorCanModify});
 
   DeliveryCharge.fromJson(Map<String, dynamic> json) {
-    minimumDeliveryChargesWithinKm = json['minimum_delivery_charges_within_km'];
-    minimumDeliveryCharges = json['minimum_delivery_charges'];
-    deliveryChargesPerKm = json['delivery_charges_per_km'];
-    vendorCanModify = json['vendor_can_modify'];
+    minimumDeliveryChargesWithinKm = VendorModel._parseNum(
+        json['minimumDeliveryChargesWithinKm'] ?? json['minimum_delivery_charges_within_km']);
+    minimumDeliveryCharges = VendorModel._parseNum(
+        json['minimumDeliveryCharges'] ?? json['minimum_delivery_charges']);
+    deliveryChargesPerKm = VendorModel._parseNum(
+        json['deliveryChargesPerKm'] ?? json['delivery_charges_per_km']);
+    vendorCanModify = json['vendorCanModify'] ?? json['vendor_can_modify'];
   }
 
   Map<String, dynamic> toJson() {
@@ -392,11 +477,11 @@ class SpecialDiscountTimeslot {
   SpecialDiscountTimeslot({this.discount, this.discountType, this.to, this.type, this.from});
 
   SpecialDiscountTimeslot.fromJson(Map<String, dynamic> json) {
-    discount = json['discount'];
-    discountType = json['discount_type'];
-    to = json['to'];
-    type = json['type'];
-    from = json['from'];
+    discount = json['discount']?.toString();
+    discountType = (json['discount_type'] ?? json['discountType'])?.toString();
+    to = json['to']?.toString();
+    type = json['type']?.toString();
+    from = json['from']?.toString();
   }
 
   Map<String, dynamic> toJson() {

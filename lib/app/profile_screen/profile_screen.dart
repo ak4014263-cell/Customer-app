@@ -20,7 +20,7 @@ import 'package:customer/themes/responsive.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
 import 'package:customer/utils/fire_store_utils.dart';
 import 'package:customer/utils/preferences.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:customer/services/auth_service_new.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:customer/widget/translated_text.dart';
@@ -349,7 +349,7 @@ class ProfileScreen extends StatelessWidget {
                                                       Constant.userModel!.fcmToken = "";
                                                       await FireStoreUtils.updateUser(Constant.userModel!);
                                                       Constant.userModel = null;
-                                                      await FirebaseAuth.instance.signOut();
+                                                      await AuthServiceNew().logout();
                                                       Get.offAll(const LoginScreen());
                                                     },
                                                     negativeClick: () {
@@ -500,7 +500,7 @@ class ProfileScreen extends StatelessWidget {
                     scale: 0.8,
                     child: CupertinoSwitch(
                       value: controller.isDarkModeSwitch.value,
-                      activeColor: AppThemeData.primary300,
+                      activeTrackColor: AppThemeData.primary300,
                       onChanged: (value) {
                         controller.isDarkModeSwitch.value = value;
                         if (controller.isDarkModeSwitch.value == true) {

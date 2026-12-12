@@ -10,12 +10,11 @@ class ViewAllCategoryController extends GetxController {
 
   @override
   void onInit() {
-    // TODO: implement onInit
     getCategoryData();
     super.onInit();
   }
 
-  getCategoryData() async {
+  Future<void> getCategoryData() async {
     await FireStoreUtils.getVendorCategory().then(
       (value) {
         vendorCategoryModel.value = value;

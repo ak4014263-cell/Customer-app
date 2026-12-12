@@ -1,10 +1,9 @@
 import 'package:customer/constant/constant.dart';
 import 'package:customer/models/language_model.dart';
-import 'package:customer/utils/fire_store_utils.dart';
+import 'package:customer/services/api_config.dart';
+import 'package:customer/services/api_service.dart';
 import 'package:customer/utils/preferences.dart';
 import 'package:get/get.dart';
-
-import '../constant/collection_name.dart';
 
 class ChangeLanguageController extends GetxController {
   Rx<LanguageModel> selectedLanguage = LanguageModel().obs;
@@ -13,23 +12,26 @@ class ChangeLanguageController extends GetxController {
 
   @override
   void onInit() {
-    // TODO: implement onInit
     getLanguage();
-
     super.onInit();
   }
 
   Future<void> getLanguage() async {
-    await FireStoreUtils.fireStore.collection(CollectionName.settings).doc("languages").get().then((event) {
-      if (event.exists) {
-        List languageListTemp = event.data()!["list"];
-        for (var element in languageListTemp) {
-          LanguageModel languageModel = LanguageModel.fromJson(element);
-          if (languageModel.isActive == true) {
-            languageList.add(languageModel);
+    try {
+      final res = await ApiService().get(ApiConfig.settings, needsAuth: false);
+      if (ApiService().isSuccess(res)) {
+        final data = ApiService().parseResponse(res);
+        final langMap = data['languages'];
+        if (langMap is Map && langMap['list'] is List) {
+          for (var element in (langMap['list'] as List)) {
+            if (element is Map) {
+              LanguageModel languageModel = LanguageModel.fromJson(Map<String, dynamic>.from(element));
+              if (languageModel.isActive == true) {
+                languageList.add(languageModel);
+              }
+            }
           }
         }
-
         if (Preferences.getString(Preferences.languageCodeKey).toString().isNotEmpty) {
           LanguageModel pref = Constant.getLanguage();
           for (var element in languageList) {
@@ -39,7 +41,7 @@ class ChangeLanguageController extends GetxController {
           }
         }
       }
-    });
+    } catch (_) {}
 
     isLoading.value = false;
   }

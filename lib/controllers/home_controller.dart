@@ -10,6 +10,7 @@ import 'package:customer/models/vendor_category_model.dart';
 import 'package:customer/models/vendor_model.dart';
 import 'package:customer/services/cart_provider.dart';
 import 'package:customer/services/firestore_read_cache.dart';
+import 'package:customer/services/menu_cache_repository.dart';
 import 'package:customer/utils/fire_store_utils.dart';
 import 'package:customer/utils/preferences.dart';
 import 'package:flutter/material.dart';
@@ -190,7 +191,23 @@ class HomeController extends GetxController {
       _fetchCoupons(restaurants),
       _fetchStories(restaurants),
       if (Constant.isEnableAdsFeature) _fetchAds(restaurants),
+      _prefetchTopMenus(restaurants),
     ]);
+  }
+
+  Future<void> _prefetchTopMenus(List<VendorModel> restaurants) async {
+    try {
+      await Future.wait(
+        restaurants
+            .where((v) => (v.id ?? '').isNotEmpty)
+            .take(6)
+            .map((v) => MenuCacheRepository.instance.getMenu(
+                  v.id!,
+                  menuVersion: v.menuVersion,
+                  forceRefresh: false,
+                )),
+      );
+    } catch (_) {}
   }
 
   Future<void> _fetchCoupons(List<VendorModel> restaurants) async {
@@ -256,11 +273,17 @@ class HomeController extends GetxController {
       Constant.selectedLocation.location?.longitude ?? 0.0,
     );
 
+    Constant.selectedZone = null;
+    Constant.isZoneAvailable = false;
     for (final zone in zones) {
-      final inside = Constant.isPointInPolygon(current, zone.area!);
-      Constant.selectedZone = zone;
-      Constant.isZoneAvailable = inside;
-      if (inside) break;
+      final area = zone.area;
+      if (area == null || area.isEmpty) continue;
+      final inside = Constant.isPointInPolygon(current, area);
+      if (inside) {
+        Constant.selectedZone = zone;
+        Constant.isZoneAvailable = true;
+        break;
+      }
     }
   }
 

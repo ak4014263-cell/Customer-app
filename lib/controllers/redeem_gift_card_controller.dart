@@ -6,9 +6,4 @@ class RedeemGiftCardController extends GetxController {
   Rx<TextEditingController> giftCodeController = TextEditingController().obs;
   Rx<TextEditingController> giftPinController = TextEditingController().obs;
 
-  @override
-  void onInit() {
-    // TODO: implement onInit
-    super.onInit();
-  }
 }

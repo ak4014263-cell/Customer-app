@@ -18,7 +18,6 @@ import 'package:customer/themes/responsive.dart';
 import 'package:customer/themes/round_button_fill.dart';
 import 'package:customer/themes/text_field_widget.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
-import 'package:customer/utils/dynamic_traslator.dart';
 import 'package:customer/utils/fire_store_utils.dart';
 import 'package:customer/utils/network_image_widget.dart';
 import 'package:flutter/material.dart';
@@ -39,8 +38,16 @@ class RestaurantDetailsScreen extends StatelessWidget {
         autoRemove: false,
         builder: (controller) {
           // Controller may be reused across restaurants — sync when vendor args change.
-          final argVendor = Get.arguments != null ? Get.arguments['vendorModel'] as VendorModel? : null;
-          if (argVendor != null && argVendor.id != controller.vendorModel.value.id) {
+          final navArgs = Get.arguments;
+          final argVendor = navArgs != null ? navArgs['vendorModel'] as VendorModel? : null;
+          final bool differentVendor = argVendor != null && argVendor.id != controller.vendorModel.value.id;
+          // Same restaurant again, but asked to jump to a dish/section (for example from the cart).
+          final bool newScrollRequest = argVendor != null &&
+              !differentVendor &&
+              !identical(navArgs, controller.handledFocusArgs) &&
+              ((navArgs['scrollToProductId'] ?? '').toString().isNotEmpty || (navArgs['categoryId'] ?? '').toString().isNotEmpty);
+          if (differentVendor || newScrollRequest) {
+            if (newScrollRequest) controller.handledFocusArgs = navArgs; // schedule once, not once per rebuild
             WidgetsBinding.instance.addPostFrameCallback((_) {
               controller.syncFromArguments();
             });
@@ -1011,10 +1018,74 @@ class CouponListView extends StatelessWidget {
   }
 }
 
-class ProductListView extends StatelessWidget {
+class ProductListView extends StatefulWidget {
   final RestaurantDetailsController controller;
 
   const ProductListView({super.key, required this.controller});
+
+  @override
+  State<ProductListView> createState() => _ProductListViewState();
+}
+
+class _ProductListViewState extends State<ProductListView> {
+  RestaurantDetailsController get controller => widget.controller;
+
+  // Scroll keys belong to this State, not the shared controller: the same controller can back two
+  // open copies of the page at once (restaurant -> cart -> restaurant), and a GlobalKey may only
+  // be used by one widget at a time.
+  final Map<String, GlobalKey> _categoryKeys = {};
+  final Map<String, GlobalKey> _productKeys = {};
+  Worker? _scrollWorker;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollWorker = ever(controller.scrollRequestTick, (_) => _scrollToRequestedItem());
+    // The menu can finish building after the request was made (it only appears once loading ends).
+    if (controller.scrollToProductId.isNotEmpty || controller.scrollToCategoryId.isNotEmpty) {
+      _scrollToRequestedItem();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollWorker?.dispose();
+    super.dispose();
+  }
+
+  GlobalKey _categoryKey(String id) => _categoryKeys.putIfAbsent(id, () => GlobalKey());
+
+  GlobalKey _productKey(String id) => _productKeys.putIfAbsent(id, () => GlobalKey());
+
+  /// Scrolls to the requested dish, or to its section if the dish is not on screen.
+  Future<void> _scrollToRequestedItem() async {
+    final productId = controller.scrollToProductId;
+    final categoryId = controller.scrollToCategoryId;
+    if (productId.isEmpty && categoryId.isEmpty) return;
+
+    // The list may need a few frames to appear, so retry briefly.
+    for (var attempt = 0; attempt < 15; attempt++) {
+      await Future.delayed(const Duration(milliseconds: 120));
+      if (!mounted) return;
+      // Only the copy the customer is looking at scrolls and consumes the request.
+      if (ModalRoute.of(context)?.isCurrent != true) continue;
+
+      final productContext = _productKeys[productId]?.currentContext;
+      final target = productContext ?? _categoryKeys[categoryId]?.currentContext;
+      if (target != null) {
+        await Scrollable.ensureVisible(
+          target,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeInOut,
+          // A dish row is short, so leave a little room above it. A whole section is usually taller
+          // than the screen, and for such targets a non-zero alignment pushes the header off the top.
+          alignment: productContext != null ? 0.1 : 0.0,
+        );
+        controller.consumeScrollRequest(productId, categoryId);
+        return;
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1029,13 +1100,18 @@ class ProductListView extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         itemBuilder: (context, index) {
           VendorCategoryModel vendorCategoryModel = controller.vendorCategoryList[index];
+          final categoryProducts = controller.productList.where((p0) => p0.categoryID == vendorCategoryModel.id).toList();
+          if (categoryProducts.isEmpty) {
+            return const SizedBox.shrink();
+          }
           return ExpansionTile(
+            key: (vendorCategoryModel.id ?? '').isEmpty ? null : _categoryKey(vendorCategoryModel.id!),
             childrenPadding: EdgeInsets.zero,
             tilePadding: EdgeInsets.zero,
             shape: const Border(),
             initiallyExpanded: true,
             title: Text(
-              "${vendorCategoryModel.title.toString().tr} (${controller.productList.where((p0) => p0.categoryID == vendorCategoryModel.id).toList().length})",
+              "${vendorCategoryModel.title.toString().tr} (${categoryProducts.length})",
               style: TextStyle(
                 fontSize: 18,
                 fontFamily: AppThemeData.semiBold,
@@ -1075,9 +1151,10 @@ class ProductListView extends StatelessWidget {
                       }
                     } else {
                       price = Constant.productCommissionPrice(controller.vendorModel.value, productModel.price.toString());
-                      disPrice = double.parse(productModel.disPrice.toString()) <= 0 ? "0" : Constant.productCommissionPrice(controller.vendorModel.value, productModel.disPrice.toString());
+                      disPrice = (double.tryParse(productModel.disPrice?.toString() ?? '') ?? 0.0) <= 0 ? "0" : Constant.productCommissionPrice(controller.vendorModel.value, productModel.disPrice.toString());
                     }
                     return Padding(
+                      key: (productModel.id ?? '').isEmpty ? null : _productKey(productModel.id!),
                       padding: const EdgeInsets.only(bottom: 20),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.start,
@@ -1116,7 +1193,7 @@ class ProductListView extends StatelessWidget {
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                double.parse(disPrice) <= 0
+                                (double.tryParse(disPrice) ?? 0.0) <= 0
                                     ? Text(
                                         Constant.amountShow(amount: price),
                                         style: TextStyle(
@@ -1277,145 +1354,168 @@ class ProductListView extends StatelessWidget {
                                         bottom: 10,
                                         left: 20,
                                         right: 20,
-                                        child: selectedVariants.isNotEmpty || (productModel.addOnsTitle != null && productModel.addOnsTitle!.isNotEmpty)
-                                            ? RoundedButtonFill(
-                                                title: "Add",
-                                                width: 10,
-                                                height: 4,
-                                                color: themeChange.getThem() ? AppThemeData.grey900 : AppThemeData.grey50,
-                                                textColor: AppThemeData.primary300,
-                                                onPress: () async {
-                                                  if (Constant.userModel?.id == null) {
-                                                    ShowToastDialog.showToast("Please login first to add items to your cart.");
-                                                    Get.offAll(LoginScreen());
-                                                  } else {
-                                                    controller.selectedVariants.clear();
-                                                    controller.selectedIndexVariants.clear();
-                                                    controller.selectedIndexArray.clear();
-                                                    controller.selectedAddOns.clear();
-                                                    controller.quantity.value = 1;
-                                                    if (productModel.itemAttribute != null) {
-                                                      if (productModel.itemAttribute!.attributes!.isNotEmpty) {
-                                                        for (var element in productModel.itemAttribute!.attributes!) {
-                                                          if (element.attributeOptions!.isNotEmpty) {
-                                                            controller.selectedVariants
-                                                                .add(productModel.itemAttribute!.attributes![productModel.itemAttribute!.attributes!.indexOf(element)].attributeOptions![0].toString());
-                                                            controller.selectedIndexVariants.add(
-                                                                '${productModel.itemAttribute!.attributes!.indexOf(element)} _${productModel.itemAttribute!.attributes![0].attributeOptions![0].toString()}');
-                                                            controller.selectedIndexArray.add('${productModel.itemAttribute!.attributes!.indexOf(element)}_0');
-                                                          }
-                                                        }
-                                                      }
-                                                      final bool productIsInList = cartItem.any((product) =>
-                                                          product.id ==
-                                                          "${productModel.id}~${productModel.itemAttribute!.variants!.where((element) => element.variantSku == controller.selectedVariants.join('-')).isNotEmpty ? productModel.itemAttribute!.variants!.where((element) => element.variantSku == controller.selectedVariants.join('-')).first.variantId.toString() : ""}");
+                                        child: Obx(() {
+                                          final matchingCartItems = cartItem
+                                              .where((p0) =>
+                                                  p0.id == productModel.id ||
+                                                  (p0.id ?? '').startsWith('${productModel.id}~'))
+                                              .toList();
+                                          final int totalCartQty = matchingCartItems.fold<int>(
+                                            0,
+                                            (sum, item) => sum + (item.quantity ?? 0),
+                                          );
+                                          final bool hasVariantsOrAddOns = selectedVariants.isNotEmpty ||
+                                              (productModel.addOnsTitle != null && productModel.addOnsTitle!.isNotEmpty);
 
-                                                      if (productIsInList) {
-                                                        CartProductModel element = cartItem.firstWhere((product) =>
-                                                            product.id ==
-                                                            "${productModel.id}~${productModel.itemAttribute!.variants!.where((element) => element.variantSku == controller.selectedVariants.join('-')).isNotEmpty ? productModel.itemAttribute!.variants!.where((element) => element.variantSku == controller.selectedVariants.join('-')).first.variantId.toString() : ""}");
-                                                        controller.quantity.value = element.quantity!;
-                                                        if (element.extras != null) {
-                                                          for (var element in element.extras!) {
-                                                            controller.selectedAddOns.add(element);
-                                                          }
-                                                        }
+                                          if (totalCartQty > 0) {
+                                            return Container(
+                                              width: Responsive.width(100, context),
+                                              height: Responsive.height(4, context),
+                                              decoration: ShapeDecoration(
+                                                color: themeChange.getThem() ? AppThemeData.grey900 : AppThemeData.grey50,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius: BorderRadius.circular(200),
+                                                ),
+                                              ),
+                                              child: Row(
+                                                mainAxisAlignment: MainAxisAlignment.center,
+                                                crossAxisAlignment: CrossAxisAlignment.center,
+                                                children: [
+                                                  InkWell(
+                                                    onTap: () {
+                                                      final target = matchingCartItems.last;
+                                                      final nextQty = (target.quantity ?? 1) - 1;
+                                                      controller.addToCart(
+                                                        productModel: productModel,
+                                                        price: target.price ?? price,
+                                                        discountPrice: target.discountPrice ?? disPrice,
+                                                        isIncrement: false,
+                                                        quantity: nextQty,
+                                                        variantInfo: (target.variantInfo?.variantId != null &&
+                                                                (target.variantInfo!.variantId ?? '').isNotEmpty)
+                                                            ? target.variantInfo
+                                                            : null,
+                                                      );
+                                                    },
+                                                    child: const Icon(Icons.remove),
+                                                  ),
+                                                  Padding(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                    child: Text(
+                                                      totalCartQty.toString(),
+                                                      textAlign: TextAlign.start,
+                                                      maxLines: 1,
+                                                      style: TextStyle(
+                                                        fontSize: 16,
+                                                        overflow: TextOverflow.ellipsis,
+                                                        fontFamily: AppThemeData.medium,
+                                                        fontWeight: FontWeight.w500,
+                                                        color: themeChange.getThem() ? AppThemeData.grey100 : AppThemeData.grey800,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  InkWell(
+                                                    onTap: () {
+                                                      final target = matchingCartItems.last;
+                                                      final nextQty = (target.quantity ?? 0) + 1;
+                                                      if ((target.quantity ?? 0) < (productModel.quantity ?? 0) ||
+                                                          (productModel.quantity ?? 0) == -1) {
+                                                        controller.addToCart(
+                                                          productModel: productModel,
+                                                          price: target.price ?? price,
+                                                          discountPrice: target.discountPrice ?? disPrice,
+                                                          isIncrement: true,
+                                                          quantity: nextQty,
+                                                          variantInfo: (target.variantInfo?.variantId != null &&
+                                                                  (target.variantInfo!.variantId ?? '').isNotEmpty)
+                                                              ? target.variantInfo
+                                                              : null,
+                                                        );
+                                                      } else {
+                                                        ShowToastDialog.showToast("Out of stock");
                                                       }
-                                                    } else {
-                                                      if (cartItem.where((product) => product.id == "${productModel.id}").isNotEmpty) {
-                                                        CartProductModel element = cartItem.firstWhere((product) => product.id == "${productModel.id}");
-                                                        controller.quantity.value = element.quantity!;
-                                                        if (element.extras != null) {
-                                                          for (var element in element.extras!) {
-                                                            controller.selectedAddOns.add(element);
-                                                          }
+                                                    },
+                                                    child: const Icon(Icons.add),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                          }
+
+                                          if (hasVariantsOrAddOns) {
+                                            return RoundedButtonFill(
+                                              title: "Add",
+                                              width: 10,
+                                              height: 4,
+                                              color: themeChange.getThem() ? AppThemeData.grey900 : AppThemeData.grey50,
+                                              textColor: AppThemeData.primary300,
+                                              onPress: () async {
+                                                if (Constant.userModel?.id == null) {
+                                                  ShowToastDialog.showToast("Please login first to add items to your cart.");
+                                                  Get.offAll(LoginScreen());
+                                                } else {
+                                                  controller.selectedVariants.clear();
+                                                  controller.selectedIndexVariants.clear();
+                                                  controller.selectedIndexArray.clear();
+                                                  controller.selectedAddOns.clear();
+                                                  controller.quantity.value = 1;
+                                                  if (productModel.itemAttribute != null) {
+                                                    if (productModel.itemAttribute!.attributes!.isNotEmpty) {
+                                                      for (var element in productModel.itemAttribute!.attributes!) {
+                                                        if (element.attributeOptions!.isNotEmpty) {
+                                                          controller.selectedVariants
+                                                              .add(productModel.itemAttribute!.attributes![productModel.itemAttribute!.attributes!.indexOf(element)].attributeOptions![0].toString());
+                                                          controller.selectedIndexVariants.add(
+                                                              '${productModel.itemAttribute!.attributes!.indexOf(element)} _${productModel.itemAttribute!.attributes![0].attributeOptions![0].toString()}');
+                                                          controller.selectedIndexArray.add('${productModel.itemAttribute!.attributes!.indexOf(element)}_0');
                                                         }
                                                       }
                                                     }
-                                                    controller.update();
-                                                    controller.calculatePrice(productModel);
-                                                    productDetailsBottomSheet(context, productModel);
                                                   }
-                                                },
-                                              )
-                                            : Obx(
-                                                () => cartItem.where((p0) => p0.id == productModel.id).isNotEmpty
-                                                    ? Container(
-                                                        width: Responsive.width(100, context),
-                                                        height: Responsive.height(4, context),
-                                                        decoration: ShapeDecoration(
-                                                          color: themeChange.getThem() ? AppThemeData.grey900 : AppThemeData.grey50,
-                                                          shape: RoundedRectangleBorder(
-                                                            borderRadius: BorderRadius.circular(200),
-                                                          ),
-                                                        ),
-                                                        child: Row(
-                                                          mainAxisAlignment: MainAxisAlignment.center,
-                                                          crossAxisAlignment: CrossAxisAlignment.center,
-                                                          children: [
-                                                            InkWell(
-                                                                onTap: () {
-                                                                  controller.addToCart(
-                                                                      productModel: productModel,
-                                                                      price: price,
-                                                                      discountPrice: disPrice,
-                                                                      isIncrement: false,
-                                                                      quantity: cartItem.where((p0) => p0.id == productModel.id).first.quantity! - 1);
-                                                                },
-                                                                child: const Icon(Icons.remove)),
-                                                            Padding(
-                                                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                                                              child: Text(
-                                                                cartItem.where((p0) => p0.id == productModel.id).first.quantity.toString(),
-                                                                textAlign: TextAlign.start,
-                                                                maxLines: 1,
-                                                                style: TextStyle(
-                                                                  fontSize: 16,
-                                                                  overflow: TextOverflow.ellipsis,
-                                                                  fontFamily: AppThemeData.medium,
-                                                                  fontWeight: FontWeight.w500,
-                                                                  color: themeChange.getThem() ? AppThemeData.grey100 : AppThemeData.grey800,
-                                                                ),
-                                                              ),
-                                                            ),
-                                                            InkWell(
-                                                                onTap: () {
-                                                                  if ((cartItem.where((p0) => p0.id == productModel.id).first.quantity ?? 0) < (productModel.quantity ?? 0) ||
-                                                                      (productModel.quantity ?? 0) == -1) {
-                                                                    controller.addToCart(
-                                                                        productModel: productModel,
-                                                                        price: price,
-                                                                        discountPrice: disPrice,
-                                                                        isIncrement: true,
-                                                                        quantity: cartItem.where((p0) => p0.id == productModel.id).first.quantity! + 1);
-                                                                  } else {
-                                                                    ShowToastDialog.showToast("Out of stock");
-                                                                  }
-                                                                },
-                                                                child: const Icon(Icons.add)),
-                                                          ],
-                                                        ),
-                                                      )
-                                                    : RoundedButtonFill(
-                                                        title: "Add",
-                                                        width: 10,
-                                                        height: 4,
-                                                        color: themeChange.getThem() ? AppThemeData.grey900 : AppThemeData.grey50,
-                                                        textColor: AppThemeData.primary300,
-                                                        onPress: () async {
-                                                          if (Constant.userModel?.id == null) {
-                                                            ShowToastDialog.showToast("Please login first to add items to your cart.");
-                                                            Get.offAll(LoginScreen());
-                                                          } else {
-                                                            if (1 <= (productModel.quantity ?? 0) || (productModel.quantity ?? 0) == -1) {
-                                                              controller.addToCart(productModel: productModel, price: price, discountPrice: disPrice, isIncrement: true, quantity: 1);
-                                                            } else {
-                                                              ShowToastDialog.showToast("Out of stock");
-                                                            }
-                                                          }
-                                                        },
-                                                      ),
+                                                  controller.update();
+                                                  controller.calculatePrice(productModel);
+                                                  productDetailsBottomSheet(context, productModel);
+                                                }
+                                              },
+                                            );
+                                          }
+
+                                          // Stock 0 (-1 means unlimited): show it on the card instead of a button that only
+                                          // fails with a toast after the tap.
+                                          if ((productModel.quantity ?? 0) == 0) {
+                                            return Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                              decoration: BoxDecoration(
+                                                color: AppThemeData.danger300.withOpacity(0.10),
+                                                borderRadius: BorderRadius.circular(8),
                                               ),
+                                              child: Text(
+                                                "Out of stock",
+                                                style: TextStyle(fontSize: 12, color: AppThemeData.danger300, fontFamily: AppThemeData.semiBold),
+                                              ),
+                                            );
+                                          }
+
+                                          return RoundedButtonFill(
+                                            title: "Add",
+                                            width: 10,
+                                            height: 4,
+                                            color: themeChange.getThem() ? AppThemeData.grey900 : AppThemeData.grey50,
+                                            textColor: AppThemeData.primary300,
+                                            onPress: () async {
+                                              if (Constant.userModel?.id == null) {
+                                                ShowToastDialog.showToast("Please login first to add items to your cart.");
+                                                Get.offAll(LoginScreen());
+                                              } else {
+                                                if (1 <= (productModel.quantity ?? 0) || (productModel.quantity ?? 0) == -1) {
+                                                  controller.addToCart(productModel: productModel, price: price, discountPrice: disPrice, isIncrement: true, quantity: 1);
+                                                } else {
+                                                  ShowToastDialog.showToast("Out of stock");
+                                                }
+                                              }
+                                            },
+                                          );
+                                        }),
                                       )
                               ],
                             ),
@@ -1433,7 +1533,7 @@ class ProductListView extends StatelessWidget {
     );
   }
 
-  productDetailsBottomSheet(BuildContext context, ProductModel productModel) {
+  Future<dynamic> productDetailsBottomSheet(BuildContext context, ProductModel productModel) {
     return showModalBottomSheet(
         context: context,
         isScrollControlled: true,
@@ -1454,7 +1554,7 @@ class ProductListView extends StatelessWidget {
             ));
   }
 
-  infoDialog(RestaurantDetailsController controller, themeChange, ProductModel productModel) {
+  Dialog infoDialog(RestaurantDetailsController controller, themeChange, ProductModel productModel) {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       insetPadding: const EdgeInsets.all(10),
@@ -2143,29 +2243,31 @@ class ProductDetailsView extends StatelessWidget {
                                 productModel: productModel,
                                 price: Constant.productCommissionPrice(controller.vendorModel.value, productModel.price.toString()),
                                 discountPrice:
-                                    double.parse(productModel.disPrice.toString()) <= 0 ? "0" : Constant.productCommissionPrice(controller.vendorModel.value, productModel.disPrice.toString()),
+                                    (double.tryParse(productModel.disPrice.toString()) ?? 0.0) <= 0 ? "0" : Constant.productCommissionPrice(controller.vendorModel.value, productModel.disPrice.toString()),
                                 isIncrement: true,
                                 quantity: controller.quantity.value);
                           } else {
-                            String variantPrice = "0";
-                            if (productModel.itemAttribute!.variants!.where((element) => element.variantSku == controller.selectedVariants.join('-')).isNotEmpty) {
-                              variantPrice = Constant.productCommissionPrice(controller.vendorModel.value,
-                                  productModel.itemAttribute!.variants!.where((element) => element.variantSku == controller.selectedVariants.join('-')).first.variantPrice ?? '0');
-                            }
+                            final matchedVariant = productModel.itemAttribute!.variants!
+                                .firstWhereOrNull((element) => element.variantSku == controller.selectedVariants.join('-'));
+                            final String variantPrice = matchedVariant != null
+                                ? Constant.productCommissionPrice(controller.vendorModel.value, matchedVariant.variantPrice ?? '0')
+                                : "0";
                             Map<String, String> mapData = {};
-                            for (var element in productModel.itemAttribute!.attributes!) {
-                              mapData.addEntries([
-                                MapEntry(controller.attributesList.where((element1) => element.attributeId == element1.id).first.title.toString(),
-                                    controller.selectedVariants[productModel.itemAttribute!.attributes!.indexOf(element)])
-                              ]);
+                            final attrs = productModel.itemAttribute!.attributes ?? [];
+                            for (int idx = 0; idx < attrs.length; idx++) {
+                              final element = attrs[idx];
+                              final attrMatch = controller.attributesList.firstWhereOrNull((element1) => element.attributeId == element1.id);
+                              final attrTitle = (attrMatch?.title ?? '').isNotEmpty ? attrMatch!.title.toString() : 'Option';
+                              final val = idx < controller.selectedVariants.length ? controller.selectedVariants[idx].toString() : '';
+                              mapData[attrTitle] = val;
                             }
 
                             VariantInfo variantInfo = VariantInfo(
-                                variantPrice: productModel.itemAttribute!.variants!.where((element) => element.variantSku == controller.selectedVariants.join('-')).first.variantPrice ?? '0',
+                                variantPrice: matchedVariant?.variantPrice ?? '0',
                                 variantSku: controller.selectedVariants.join('-'),
                                 variantOptions: mapData,
-                                variantImage: productModel.itemAttribute!.variants!.where((element) => element.variantSku == controller.selectedVariants.join('-')).first.variantImage ?? '',
-                                variantId: productModel.itemAttribute!.variants!.where((element) => element.variantSku == controller.selectedVariants.join('-')).first.variantId ?? '0');
+                                variantImage: matchedVariant?.variantImage ?? '',
+                                variantId: matchedVariant?.variantId ?? '0');
 
                             controller.addToCart(productModel: productModel, price: variantPrice, discountPrice: "0", isIncrement: true, variantInfo: variantInfo, quantity: controller.quantity.value);
                           }

@@ -19,34 +19,38 @@ class CartProductModel {
   CartProductModel({this.id, this.categoryId, this.name, this.photo, this.price, this.discountPrice, this.vendorID, this.quantity, this.extrasPrice, this.variantInfo, this.extras, this.taxSetting});
 
   CartProductModel.fromJson(Map<String, dynamic> json) {
-    id = json['id'];
-    categoryId = json['category_id'];
-    name = json['name'];
-    photo = json['photo'];
-    price = json['price'] ?? "0.0";
-    discountPrice = json['discountPrice'] ?? "0.0";
-    vendorID = json['vendorID'];
-    quantity = json['quantity'];
-    extrasPrice = json['extras_price'];
+    id = (json['id'] ?? json['productId'])?.toString();
+    categoryId = (json['category_id'] ?? json['categoryId'])?.toString();
+    name = json['name']?.toString();
+    photo = json['photo']?.toString();
+    price = (json['price'] ?? json['unitPrice'])?.toString() ?? "0.0";
+    discountPrice = json['discountPrice']?.toString() ?? "0.0";
+    vendorID = (json['vendorID'] ?? json['vendorId'])?.toString();
+    quantity = json['quantity'] is int
+        ? json['quantity'] as int
+        : int.tryParse('${json['quantity'] ?? ''}');
+    extrasPrice = (json['extras_price'] ?? json['extrasPrice'])?.toString();
 
-    extras = json['extras'] == "null" || json['extras'] == null
+    final rawExtras = json['extras'];
+    extras = rawExtras == "null" || rawExtras == null
         ? null
-        : "String" == json['extras'].runtimeType.toString()
-            ? List<dynamic>.from(jsonDecode(json['extras']))
-            : List<dynamic>.from(json['extras']);
+        : rawExtras is String
+            ? List<dynamic>.from(jsonDecode(rawExtras))
+            : List<dynamic>.from(rawExtras);
 
-    variantInfo = json['variant_info'] == "null" || json['variant_info'] == null
+    final rawVariantInfo = json['variant_info'] ?? json['variantInfo'];
+    variantInfo = rawVariantInfo == "null" || rawVariantInfo == null
         ? null
-        : "String" == json['variant_info'].runtimeType.toString()
-            ? VariantInfo.fromJson(jsonDecode(json['variant_info']))
-            : VariantInfo.fromJson(json['variant_info']);
+        : rawVariantInfo is String
+            ? VariantInfo.fromJson(Map<String, dynamic>.from(jsonDecode(rawVariantInfo)))
+            : VariantInfo.fromJson(Map<String, dynamic>.from(rawVariantInfo));
 
     taxSetting = json['taxSetting'] == null
         ? []
         : json['taxSetting'] is String
-            ? (jsonDecode(json['taxSetting']) as List).map((e) => TaxModel.fromJson(e)).toList()
+            ? (jsonDecode(json['taxSetting']) as List).map((e) => TaxModel.fromJson(Map<String, dynamic>.from(e))).toList()
             : json['taxSetting'] is List
-                ? (json['taxSetting'] as List).map((e) => TaxModel.fromJson(e)).toList()
+                ? (json['taxSetting'] as List).map((e) => TaxModel.fromJson(Map<String, dynamic>.from(e))).toList()
                 : [];
   }
 
@@ -81,11 +85,12 @@ class VariantInfo {
   VariantInfo({this.variantId, this.variantPrice, this.variantSku, this.variantImage, this.variantOptions});
 
   VariantInfo.fromJson(Map<String, dynamic> json) {
-    variantId = json['variant_id'] ?? '';
-    variantPrice = json['variant_price'].toString();
-    variantSku = json['variant_sku'] ?? '';
-    variantImage = json['variant_image'] ?? '';
-    variantOptions = json['variant_options'] ?? {};
+    variantId = (json['variant_id'] ?? json['variantId'])?.toString() ?? '';
+    variantPrice = (json['variant_price'] ?? json['variantPrice'])?.toString() ?? '';
+    variantSku = (json['variant_sku'] ?? json['variantSku'])?.toString() ?? '';
+    variantImage = (json['variant_image'] ?? json['variantImage'])?.toString() ?? '';
+    final rawOptions = json['variant_options'] ?? json['variantOptions'];
+    variantOptions = rawOptions is Map ? Map<String, dynamic>.from(rawOptions) : {};
   }
 
   Map<String, dynamic> toJson() {

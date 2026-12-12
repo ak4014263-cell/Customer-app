@@ -6,6 +6,11 @@ class Preferences {
   static const foodDeliveryType = "foodDeliveryType";
 
   static const themKey = "themKey";
+  
+  // New backend auth tokens
+  static const accessToken = "accessToken";
+  static const refreshToken = "refreshToken";
+  static const userId = "userId";
 
   static const payFastSettings = "payFastSettings";
   static const mercadoPago = "MercadoPago";
@@ -31,7 +36,7 @@ class Preferences {
 
   static late SharedPreferences pref;
 
-  static initPref() async {
+  static Future<void> initPref() async {
     pref = await SharedPreferences.getInstance();
   }
 

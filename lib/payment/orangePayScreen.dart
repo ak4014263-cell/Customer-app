@@ -184,7 +184,6 @@ class _OrangeMoneyScreenState extends State<OrangeMoneyScreen> {
     if (timer != null) {
       timer!.cancel();
     }
-    // TODO: implement dispose
     super.dispose();
   }
 }

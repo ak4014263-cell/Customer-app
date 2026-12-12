@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:customer/utils/timestamp.dart';
 
 class CashbackModel {
   bool? allCustomer;
@@ -37,20 +37,24 @@ class CashbackModel {
 
   factory CashbackModel.fromJson(Map<String, dynamic> json) {
     return CashbackModel(
-      allCustomer: json['allCustomer'],
-      allPayment: json['allPayment'],
+      allCustomer: json['allCustomer'] ?? json['allUsers'],
+      allPayment: json['allPayment'] ?? json['allPaymentMethods'],
       cashbackAmount: (json['cashbackAmount'] != null) ? double.tryParse(json['cashbackAmount'].toString()) : null,
       cashbackValue: (json['cashbackValue'] != null) ? double.tryParse(json['cashbackValue'].toString()) : null,
       cashbackType: json['cashbackType'] ?? '',
-      customerIds: json['customerIds'] != null ? List<String>.from(json['customerIds']) : null,
-      endDate: json['endDate'] is Timestamp ? json['endDate'] as Timestamp : null,
+      customerIds: (json['customerIds'] ?? json['userIds']) != null
+          ? List<String>.from(json['customerIds'] ?? json['userIds'])
+          : null,
+      endDate: Timestamp.parse(json['endDate']),
       id: json['id'],
       isEnabled: json['isEnabled'],
       maximumDiscount: (json['maximumDiscount'] != null) ? double.tryParse(json['maximumDiscount'].toString()) : null,
-      minimumPurchaseAmount: (json['minumumPurchaseAmount'] != null) ? double.tryParse(json['minumumPurchaseAmount'].toString()) : null,
+      minimumPurchaseAmount: (json['minumumPurchaseAmount'] ?? json['minimumPurchase']) != null
+          ? double.tryParse((json['minumumPurchaseAmount'] ?? json['minimumPurchase']).toString())
+          : null,
       paymentMethods: json['paymentMethods'] != null ? List<String>.from(json['paymentMethods']) : null,
-      redeemLimit: int.parse("${json['redeemLimit'] ?? 0}"),
-      startDate: json['startDate'] is Timestamp ? json['startDate'] as Timestamp : null,
+      redeemLimit: int.tryParse("${json['redeemLimit'] ?? 0}") ?? 0,
+      startDate: Timestamp.parse(json['startDate']),
       title: json['title'],
     );
   }

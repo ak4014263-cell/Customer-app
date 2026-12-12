@@ -8,9 +8,12 @@ import 'package:customer/app/location_permission_screen/location_permission_scre
 import 'package:customer/constant/constant.dart';
 import 'package:customer/constant/show_toast_dialog.dart';
 import 'package:customer/models/user_model.dart';
-import 'package:customer/utils/fire_store_utils.dart';
+import 'package:customer/services/api_config.dart';
+import 'package:customer/services/api_service.dart';
+import 'package:customer/services/auth_service_new.dart';
+import 'package:customer/services/socket_service.dart';
 import 'package:customer/utils/notification_service.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:customer/utils/preferences.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -26,25 +29,17 @@ class LoginController extends GetxController {
 
   RxBool passwordVisible = true.obs;
 
-  @override
-  void onInit() {
-    // TODO: implement onInit
-    super.onInit();
-  }
 
   Future<void> loginWithEmailAndPassword() async {
     ShowToastDialog.showLoader("Please wait");
     try {
-      final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
+      final userModel = await AuthServiceNew().loginWithEmail(
         email: emailEditingController.value.text.trim().toLowerCase(),
         password: passwordEditingController.value.text.trim(),
       );
-      UserModel? userModel = await FireStoreUtils.getUserProfile(credential.user!.uid);
-      log("Login :: ${userModel?.toJson()}");
-      if (userModel?.role == Constant.userRoleCustomer) {
-        if (userModel?.active == true) {
-          userModel?.fcmToken = await NotificationService.getToken();
-          await FireStoreUtils.updateUser(userModel!);
+      log("Login :: ${userModel.toJson()}");
+      if (userModel.role == Constant.userRoleCustomer) {
+        if (userModel.active == true) {
           if (userModel.shippingAddress != null && userModel.shippingAddress!.isNotEmpty) {
             if (userModel.shippingAddress!.where((element) => element.isDefault == true).isNotEmpty) {
               Constant.selectedLocation = userModel.shippingAddress!.where((element) => element.isDefault == true).single;
@@ -56,151 +51,169 @@ class LoginController extends GetxController {
             Get.offAll(const LocationPermissionScreen());
           }
         } else {
-          await FirebaseAuth.instance.signOut();
+          await AuthServiceNew().logout();
           ShowToastDialog.showToast("This user is disable please contact to administrator");
         }
       } else {
-        await FirebaseAuth.instance.signOut();
+        await AuthServiceNew().logout();
         ShowToastDialog.showToast("This user is not created in customer application.");
       }
-    } on FirebaseAuthException catch (e) {
-      print(e.code);
-      if (e.code == 'user-not-found') {
-        ShowToastDialog.showToast("No user found for that email.");
-      } else if (e.code == 'wrong-password') {
-        ShowToastDialog.showToast("Wrong password provided for that user.");
-      } else if (e.code == 'invalid-email') {
-        ShowToastDialog.showToast("Invalid Email.");
-      }
+    } catch (e) {
+      ShowToastDialog.showToast(e.toString().replaceFirst('Exception: ', ''));
     }
     ShowToastDialog.closeLoader();
   }
 
   Future<void> loginWithGoogle() async {
-    final value = await signInWithGoogle();
-    if (value == null) {
+    final googleUser = await signInWithGoogle();
+    if (googleUser == null) {
       return;
     }
 
-    if (value.additionalUserInfo!.isNewUser) {
-      UserModel userModel = UserModel();
-      userModel.id = value.user!.uid;
-      userModel.email = value.user!.email;
-      userModel.firstName = value.user!.displayName?.split(' ').first;
-      userModel.lastName = value.user!.displayName?.split(' ').last;
-      userModel.provider = 'google';
+    final nameParts = (googleUser.displayName ?? '')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final firstName = nameParts.isNotEmpty ? nameParts.first : '';
+    final lastName = nameParts.length > 1 ? nameParts.sublist(1).join(' ') : '';
 
-      Get.off(const SignupScreen(), arguments: {
-        "userModel": userModel,
-        "type": "google",
-      });
-      return;
-    }
-
-    final userExit = await FireStoreUtils.userExistOrNot(value.user!.uid);
-    if (userExit == true) {
-      UserModel? userModel = await FireStoreUtils.getUserProfile(value.user!.uid);
-      if (userModel!.role == Constant.userRoleCustomer) {
-        if (userModel.active == true) {
-          userModel.fcmToken = await NotificationService.getToken();
-          await FireStoreUtils.updateUser(userModel);
-          if (userModel.shippingAddress != null && userModel.shippingAddress!.isNotEmpty) {
-            if (userModel.shippingAddress!.where((element) => element.isDefault == true).isNotEmpty) {
-              Constant.selectedLocation = userModel.shippingAddress!.where((element) => element.isDefault == true).single;
-            } else {
-              Constant.selectedLocation = userModel.shippingAddress!.first;
-            }
-            Get.offAll(const DashBoardScreen());
-          } else {
-            Get.offAll(const LocationPermissionScreen());
-          }
-        } else {
-          await FirebaseAuth.instance.signOut();
-          ShowToastDialog.showToast("This user is disable please contact to administrator");
-        }
-      } else {
-        await FirebaseAuth.instance.signOut();
-      }
-    } else {
-      UserModel userModel = UserModel();
-      userModel.id = value.user!.uid;
-      userModel.email = value.user!.email;
-      userModel.firstName = value.user!.displayName?.split(' ').first;
-      userModel.lastName = value.user!.displayName?.split(' ').last;
-      userModel.provider = 'google';
-
-      Get.off(const SignupScreen(), arguments: {
-        "userModel": userModel,
-        "type": "google",
-      });
-    }
+    await _authenticateWithSocial(
+      provider: 'google',
+      idToken: googleUser.authentication.idToken,
+      email: googleUser.email.trim().toLowerCase(),
+      firstName: firstName,
+      lastName: lastName,
+      profilePictureUrl: googleUser.photoUrl,
+    );
   }
 
   Future<void> loginWithApple() async {
-    ShowToastDialog.showLoader("please wait...");
-    await signInWithApple().then((value) async {
-      ShowToastDialog.closeLoader();
-      if (value != null) {
-        Map<String, dynamic> map = value;
-        AuthorizationCredentialAppleID appleCredential = map['appleCredential'];
-        UserCredential userCredential = map['userCredential'];
-        if (userCredential.additionalUserInfo!.isNewUser) {
-          UserModel userModel = UserModel();
-          userModel.id = userCredential.user!.uid;
-          userModel.email = appleCredential.email;
-          userModel.firstName = appleCredential.givenName;
-          userModel.lastName = appleCredential.familyName;
-          userModel.provider = 'apple';
+    final appleCredential = await signInWithApple();
+    if (appleCredential == null) {
+      return;
+    }
 
-          ShowToastDialog.closeLoader();
-          Get.off(const SignupScreen(), arguments: {
-            "userModel": userModel,
-            "type": "apple",
-          });
+    await _authenticateWithSocial(
+      provider: 'apple',
+      idToken: appleCredential.identityToken,
+      email: appleCredential.email?.trim().toLowerCase(),
+      firstName: appleCredential.givenName,
+      lastName: appleCredential.familyName,
+    );
+  }
+
+  Future<void> _authenticateWithSocial({
+    required String provider,
+    String? idToken,
+    String? email,
+    String? firstName,
+    String? lastName,
+    String? profilePictureUrl,
+  }) async {
+    ShowToastDialog.showLoader("Please wait");
+    try {
+      final api = ApiService();
+      final response = await api.post(
+        '/auth/social',
+        {
+          'provider': provider,
+          'role': Constant.userRoleCustomer,
+          if (idToken != null && idToken.isNotEmpty) 'idToken': idToken,
+          if (email != null && email.isNotEmpty) 'email': email,
+          if (firstName != null && firstName.isNotEmpty) 'firstName': firstName,
+          if (lastName != null && lastName.isNotEmpty) 'lastName': lastName,
+          if (profilePictureUrl != null && profilePictureUrl.isNotEmpty)
+            'profilePictureUrl': profilePictureUrl,
+        },
+        needsAuth: false,
+      );
+
+      if (!api.isSuccess(response)) {
+        if (response.statusCode == 404 || response.statusCode == 501) {
+          final label = provider == 'google' ? 'Google' : 'Apple';
+          ShowToastDialog.showToast(
+            "$label sign-in is not configured on this server. Please login with email or WhatsApp.",
+          );
         } else {
-          await FireStoreUtils.userExistOrNot(userCredential.user!.uid).then((userExit) async {
-            ShowToastDialog.closeLoader();
-            if (userExit == true) {
-              UserModel? userModel = await FireStoreUtils.getUserProfile(userCredential.user!.uid);
-              if (userModel!.role == Constant.userRoleCustomer) {
-                if (userModel.active == true) {
-                  userModel.fcmToken = await NotificationService.getToken();
-                  await FireStoreUtils.updateUser(userModel);
-                  if (userModel.shippingAddress != null && userModel.shippingAddress!.isNotEmpty) {
-                    if (userModel.shippingAddress!.where((element) => element.isDefault == true).isNotEmpty) {
-                      Constant.selectedLocation = userModel.shippingAddress!.where((element) => element.isDefault == true).single;
-                    } else {
-                      Constant.selectedLocation = userModel.shippingAddress!.first;
-                    }
-                    Get.offAll(const DashBoardScreen());
-                  } else {
-                    Get.offAll(const LocationPermissionScreen());
-                  }
-                } else {
-                  await FirebaseAuth.instance.signOut();
-                  ShowToastDialog.showToast("This user is disable please contact to administrator");
-                }
-              } else {
-                await FirebaseAuth.instance.signOut();
-                // ShowToastDialog.showToast("This user is disable please contact to administrator");
-              }
-            } else {
-              UserModel userModel = UserModel();
-              userModel.id = userCredential.user!.uid;
-              userModel.email = appleCredential.email;
-              userModel.firstName = appleCredential.givenName;
-              userModel.lastName = appleCredential.familyName;
-              userModel.provider = 'apple';
-
-              Get.off(const SignupScreen(), arguments: {
-                "userModel": userModel,
-                "type": "apple",
-              });
-            }
-          });
+          ShowToastDialog.showToast(api.getErrorMessage(response));
         }
+        return;
       }
-    });
+
+      final data = api.parseResponse(response);
+      if (data['accessToken'] != null) {
+        await Preferences.setString(
+          Preferences.accessToken,
+          data['accessToken'].toString(),
+        );
+      }
+      if (data['refreshToken'] != null) {
+        await Preferences.setString(
+          Preferences.refreshToken,
+          data['refreshToken'].toString(),
+        );
+      }
+
+      final rawUser = data['user'];
+      if (rawUser is! Map) {
+        ShowToastDialog.showToast("Social sign-in failed. Please try again.");
+        return;
+      }
+
+      final userModel = UserModel.fromJson(Map<String, dynamic>.from(rawUser));
+      await Preferences.setString(Preferences.userId, userModel.id ?? '');
+      Constant.userModel = userModel;
+
+      if (userModel.role != Constant.userRoleCustomer) {
+        await AuthServiceNew().logout();
+        ShowToastDialog.showToast("This user is not created in customer application.");
+        return;
+      }
+
+      if (userModel.active == false) {
+        await AuthServiceNew().logout();
+        ShowToastDialog.showToast("This user is disable please contact to administrator");
+        return;
+      }
+
+      try {
+        final fcmToken = await NotificationService.getToken();
+        if (fcmToken != null && fcmToken.isNotEmpty) {
+          userModel.fcmToken = fcmToken;
+          await api.patch(ApiConfig.userMe, {'fcmToken': fcmToken});
+        }
+      } catch (_) {}
+
+      await SocketService().connect();
+      if (userModel.id != null && userModel.id!.isNotEmpty) {
+        SocketService().subscribeToRooms(['user:${userModel.id}']);
+      }
+
+      final isNewUser = data['isNewUser'] == true;
+      final missingPhone =
+          userModel.phoneNumber == null || userModel.phoneNumber!.trim().isEmpty;
+
+      if (isNewUser || missingPhone) {
+        Get.off(const SignupScreen(), arguments: {
+          "userModel": userModel,
+          "type": provider,
+        });
+      } else if (userModel.shippingAddress != null &&
+          userModel.shippingAddress!.isNotEmpty) {
+        Constant.selectedLocation = userModel.shippingAddress!.firstWhere(
+          (element) => element.isDefault == true,
+          orElse: () => userModel.shippingAddress!.first,
+        );
+        Get.offAll(const DashBoardScreen());
+      } else {
+        Get.offAll(const LocationPermissionScreen());
+      }
+    } catch (e) {
+      ShowToastDialog.showToast(e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      ShowToastDialog.closeLoader();
+    }
   }
 
   Future<void> _ensureGoogleSignInInitialized() async {
@@ -213,29 +226,17 @@ class LoginController extends GetxController {
     _googleSignInInitialized = true;
   }
 
-  Future<UserCredential?> signInWithGoogle() async {
+  Future<GoogleSignInAccount?> signInWithGoogle() async {
     try {
       await _ensureGoogleSignInInitialized();
 
-      // Clear Credential Manager cache — avoids false "canceled" on Play Store builds.
+      // Clear Credential Manager cache Ã¢â‚¬â€ avoids false "canceled" on Play Store builds.
       await GoogleSignIn.instance.signOut();
 
       final GoogleSignInAccount googleUser = await GoogleSignIn.instance.authenticate(
         scopeHint: _googleScopes,
       );
       if (googleUser.id.isEmpty) {
-        return null;
-      }
-
-      UserModel? userModel = await FireStoreUtils.getUserByEmail(googleUser.email.toLowerCase());
-
-      if (userModel?.provider != "google" && userModel?.provider != "apple" && userModel?.provider != null) {
-        ShowToastDialog.showToast("The account already exists for that email.");
-        return null;
-      }
-
-      if ((userModel?.provider == "google" || userModel?.provider == "apple") && userModel?.role != Constant.userRoleCustomer) {
-        ShowToastDialog.showToast("The account already exists for that email.");
         return null;
       }
 
@@ -246,12 +247,7 @@ class LoginController extends GetxController {
         return null;
       }
 
-      final credential = GoogleAuthProvider.credential(
-        idToken: googleAuth.idToken,
-      );
-      final userCredential = await FirebaseAuth.instance.signInWithCredential(credential);
-
-      return userCredential;
+      return googleUser;
     } on GoogleSignInException catch (e) {
       debugPrint("Google Sign-In Error: $e");
       final message = e.toString();
@@ -264,10 +260,6 @@ class LoginController extends GetxController {
       } else if (e.code != GoogleSignInExceptionCode.canceled) {
         ShowToastDialog.showToast("Google sign-in failed. Please try again.");
       }
-      return null;
-    } on FirebaseAuthException catch (e) {
-      debugPrint("Google Sign-In FirebaseAuthException: ${e.code} ${e.message}");
-      ShowToastDialog.showToast(e.message ?? "Google sign-in failed.");
       return null;
     } catch (e) {
       debugPrint("Google Sign-In Error: $e");
@@ -282,7 +274,7 @@ class LoginController extends GetxController {
     return digest.toString();
   }
 
-  Future<Map<String, dynamic>?> signInWithApple() async {
+  Future<AuthorizationCredentialAppleID?> signInWithApple() async {
     try {
       final rawNonce = generateNonce();
       final nonce = sha256ofString(rawNonce);
@@ -295,35 +287,7 @@ class LoginController extends GetxController {
         nonce: nonce,
       );
 
-      final email = appleCredential.email;
-
-      if (email != null) {
-        UserModel? userModel = await FireStoreUtils.getUserByEmail(email);
-
-        if (userModel?.provider != "google" && userModel?.provider != "apple" && userModel?.provider != null) {
-          ShowToastDialog.closeLoader();
-          ShowToastDialog.showToast("The account already exists for that email.");
-          return null;
-        }
-
-        if ((userModel?.provider == "google" || userModel?.provider == "apple") && userModel?.role != Constant.userRoleCustomer) {
-          ShowToastDialog.closeLoader();
-          ShowToastDialog.showToast("The account already exists for that email.");
-          return null;
-        }
-      }
-
-      final oauthCredential = OAuthProvider("apple.com").credential(
-        idToken: appleCredential.identityToken,
-        rawNonce: rawNonce,
-        accessToken: appleCredential.authorizationCode,
-      );
-
-      final userCredential = await FirebaseAuth.instance.signInWithCredential(oauthCredential);
-      return {
-        "appleCredential": appleCredential,
-        "userCredential": userCredential,
-      };
+      return appleCredential;
     } on SignInWithAppleAuthorizationException catch (e) {
       if (e.code == AuthorizationErrorCode.canceled) {
         debugPrint("User cancelled Apple Sign-In");

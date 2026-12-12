@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:customer/utils/timestamp.dart';
 
 class CashbackRedeemModel {
   final String? id;
@@ -21,7 +21,7 @@ class CashbackRedeemModel {
       cashbackId: json['cashbackId'],
       userId: json['userId'],
       orderId: json['orderId'],
-      createdAt: json['createdAt'] == null ? null : json['createdAt'] as Timestamp,
+      createdAt: Timestamp.parse(json['createdAt']),
     );
   }
 

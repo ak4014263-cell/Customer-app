@@ -30,7 +30,6 @@ import 'package:customer/themes/responsive.dart';
 import 'package:customer/themes/round_button_fill.dart';
 import 'package:customer/themes/text_field_widget.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
-import 'package:customer/utils/dynamic_traslator.dart';
 import 'package:customer/utils/fire_store_utils.dart';
 import 'package:customer/utils/network_image_widget.dart';
 import 'package:customer/utils/preferences.dart';
@@ -165,7 +164,7 @@ class HomeScreenTwo extends StatelessWidget {
                                                         ),
                                                       )
                                                     : TranslatedText(
-                                                        "${Constant.userModel!.fullName()}",
+                                                        Constant.userModel!.fullName(),
                                                         textAlign: TextAlign.center,
                                                         style: TextStyle(
                                                           fontFamily: AppThemeData.medium,

@@ -17,7 +17,6 @@ class DineInController extends GetxController {
   void onInit() {
     getCategory();
     getData();
-    // TODO: implement onInit
     super.onInit();
   }
 

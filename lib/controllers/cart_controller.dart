@@ -2,19 +2,18 @@ import 'dart:convert';
 import 'dart:developer';
 import 'dart:io';
 import 'dart:math' as maths;
-import 'package:cloud_firestore/cloud_firestore.dart' hide Constant;
+import 'package:customer/utils/timestamp.dart';
 import 'package:customer/app/cart_screen/oder_placing_screens.dart';
 import 'package:customer/app/wallet_screen/wallet_screen.dart';
 import 'package:customer/constant/constant.dart';
-import 'package:customer/constant/send_notification.dart';
 import 'package:customer/constant/show_toast_dialog.dart';
 import 'package:customer/controllers/cashfree_service_controller.dart';
 import 'package:customer/controllers/instamojo_service_controller.dart';
 import 'package:customer/controllers/mtnmomo_controller.dart';
 import 'package:customer/controllers/paymongo_controller.dart';
 import 'package:customer/models/cart_product_model.dart';
+import 'package:customer/services/database_helper.dart';
 import 'package:customer/models/cashbackModel.dart';
-import 'package:customer/models/cashback_redeem_model.dart';
 import 'package:customer/models/coupon_model.dart';
 import 'package:customer/models/free_delivery_model.dart';
 import 'package:customer/models/order_model.dart';
@@ -37,10 +36,8 @@ import 'package:customer/models/payment_model/razorpay_model.dart';
 import 'package:customer/models/payment_model/stripe_model.dart';
 import 'package:customer/models/payment_model/wallet_setting_model.dart';
 import 'package:customer/models/payment_model/xendit.dart';
-import 'package:customer/models/product_model.dart';
 import 'package:customer/models/user_model.dart';
 import 'package:customer/models/vendor_model.dart';
-import 'package:customer/models/wallet_transaction_model.dart';
 import 'package:customer/payment/MercadoPagoScreen.dart';
 import 'package:customer/payment/PayFastScreen.dart';
 import 'package:customer/payment/getPaytmTxtToken.dart';
@@ -53,6 +50,8 @@ import 'package:customer/payment/paystack/paystack_url_genrater.dart';
 import 'package:customer/payment/weburlservicescreen.dart';
 import 'package:customer/payment/xenditModel.dart';
 import 'package:customer/payment/xenditScreen.dart';
+import 'package:customer/services/api_config.dart';
+import 'package:customer/services/api_service.dart';
 import 'package:customer/services/cart_provider.dart';
 import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/utils/fire_store_utils.dart';
@@ -117,32 +116,103 @@ class CartController extends GetxController {
 
   @override
   void onInit() {
-    // TODO: implement onInit
+    print("CartController.onInit: Initializing...");
     selectedAddress.value = Constant.selectedLocation;
+    
+    // Ensure settings are loaded
+    if (Constant.platformFeeModel == null || Constant.taxScope == null || Constant.taxScope!.isEmpty) {
+      print("  Settings not loaded, loading now...");
+      FireStoreUtils.getSettings().then((_) {
+        print("  Settings loaded!");
+        print("    packagingChargeEnable: ${Constant.packagingChargeEnable}");
+        print("    taxScope: ${Constant.taxScope}");
+        print("    platformFeeModel: ${Constant.platformFeeModel?.enable}");
+        // Recalculate after settings load
+        if (cartItem.isNotEmpty) {
+          calculatePrice();
+        }
+      });
+    } else {
+      print("  Settings already loaded");
+      print("    packagingChargeEnable: ${Constant.packagingChargeEnable}");
+      print("    taxScope: ${Constant.taxScope}");
+    }
+    
     getPaymentSettings();
+    
+    // Load vendor immediately if cart has items
+    if (cartItem.isNotEmpty) {
+      final vendorId = cartItem.first.vendorID?.toString() ?? '';
+      if (vendorId.isNotEmpty) {
+        print("  Loading vendor on init: $vendorId");
+        FireStoreUtils.getVendorById(vendorId).then((value) {
+          if (value != null) {
+            vendorModel.value = value;
+            print("  Vendor loaded on init: ${value.title}");
+            // Recalculate after vendor is loaded
+            calculatePrice();
+          }
+        });
+      }
+    }
+    
     getCartData();
     super.onInit();
   }
 
+  Future<void> _hydrateVendorAndCoupons(String vendorId) async {
+    if (vendorId.isEmpty) return;
+    await FireStoreUtils.getVendorById(vendorId).then(
+      (value) async {
+        if (value != null) {
+          vendorModel.value = value;
+          final id = value.id ?? vendorId;
+          if (id.isNotEmpty) {
+            couponList.value = await FireStoreUtils.getAllVendorPublicCoupons(id);
+            allCouponList.value = await FireStoreUtils.getAllVendorCoupons(id);
+          }
+        }
+      },
+    );
+  }
+
   Future<void> getCartData() async {
+    selectedFoodType.value = Preferences.getString(Preferences.foodDeliveryType, defaultValue: "Delivery");
+    final initialItems = await DatabaseHelper.instance.fetchCartProducts();
+    if (initialItems.isNotEmpty) {
+      cartItem.assignAll(initialItems);
+    }
+    if (cartItem.isNotEmpty) {
+      await _hydrateVendorAndCoupons(cartItem.first.vendorID?.toString() ?? '');
+      await calculatePrice();
+    }
+
     cartProvider.cartStream.listen(
       (event) async {
         cartItem.clear();
         cartItem.addAll(event);
 
         if (cartItem.isNotEmpty) {
-          await FireStoreUtils.getVendorById(cartItem.first.vendorID.toString()).then(
-            (value) {
-              if (value != null) {
-                vendorModel.value = value;
-              }
-            },
-          );
+          await _hydrateVendorAndCoupons(cartItem.first.vendorID?.toString() ?? '');
         }
-        calculatePrice();
+        await calculatePrice();
       },
     );
-    selectedFoodType.value = Preferences.getString(Preferences.foodDeliveryType, defaultValue: "Delivery");
+
+    if ((Constant.taxScope ?? '').isEmpty) {
+      Constant.taxScope = 'order';
+    }
+    if ((Constant.orderProductTaxList ?? []).isEmpty || (Constant.driverDeliveryTaxList ?? []).isEmpty) {
+      final taxes = await FireStoreUtils.getTaxList();
+      if (taxes != null && taxes.isNotEmpty) {
+        Constant.taxProductList = taxes.where((t) => t.scope == 'product').toList();
+        Constant.orderProductTaxList = taxes.where((t) => t.scope == 'order').toList();
+        Constant.driverDeliveryTaxList = taxes.where((t) => t.scope == 'delivery').toList();
+        Constant.packagingTaxList = taxes.where((t) => t.scope == 'packaging').toList();
+        Constant.platformTaxList = taxes.where((t) => t.scope == 'platform').toList();
+        await calculatePrice();
+      }
+    }
 
     await FireStoreUtils.getUserProfile(FireStoreUtils.getCurrentUid()).then(
       (value) {
@@ -164,30 +234,23 @@ class CartController extends GetxController {
       (value) {
         if (value != null) {
           deliveryChargeModel.value = value;
+          print("  Delivery charge model loaded");
+          print("    Per KM: ${value.deliveryChargesPerKm}");
+          print("    Minimum: ${value.minimumDeliveryCharges}");
           calculatePrice();
+        } else {
+          print("  Delivery charge model is NULL");
         }
-      },
-    );
-
-    await FireStoreUtils.getAllVendorPublicCoupons(vendorModel.value.id.toString()).then(
-      (value) {
-        couponList.value = value;
-      },
-    );
-
-    await FireStoreUtils.getAllVendorCoupons(vendorModel.value.id.toString()).then(
-      (value) {
-        allCouponList.value = value;
       },
     );
   }
 
-  /// Formula: delivery_charges_per_km × ceil(km).
+  /// Formula: delivery_charges_per_km Ã— ceil(km).
   /// Any delivery bills at least 1 km. Within [minimumDeliveryChargesWithinKm],
-  /// [minimumDeliveryCharges] is applied as a floor (e.g. 0.4 km → ₹20 min).
+  /// [minimumDeliveryCharges] is applied as a floor (e.g. 0.4 km â†’ â‚¹20 min).
   double _calculateDeliveryCharges({required double distance, required DeliveryCharge charge}) {
     final double safeDistance = (!distance.isFinite || distance < 0) ? 0.0 : distance;
-    // Round UP; never bill 0 km for a delivery order (0.01 km → 1 km).
+    // Round UP; never bill 0 km for a delivery order (0.01 km â†’ 1 km).
     final int billableKm = maths.max(1, safeDistance.ceil());
     final double perKmRate = (charge.deliveryChargesPerKm ?? 0).toDouble();
     final double minimumCharge = (charge.minimumDeliveryCharges ?? 0).toDouble();
@@ -201,7 +264,20 @@ class CartController extends GetxController {
   }
 
   Future<void> calculatePrice() async {
+    print("CartController.calculatePrice: Starting calculation...");
+    print("  Cart items count: ${cartItem.length}");
+    print("  Selected food type: ${selectedFoodType.value}");
+    print("  Vendor ID: ${vendorModel.value.id}");
+    print("  Vendor name: ${vendorModel.value.title}");
+    print("  Settings check:");
+    print("    taxScope: ${Constant.taxScope}");
+    print("    packagingChargeEnable: ${Constant.packagingChargeEnable}");
+    print("    platformFeeModel.enable: ${Constant.platformFeeModel?.enable}");
+    print("    orderProductTaxList length: ${Constant.orderProductTaxList?.length ?? 0}");
+    print("    driverDeliveryTaxList length: ${Constant.driverDeliveryTaxList?.length ?? 0}");
+    
     // Reset values
+    isEnableFreeDeliveryByAdmin.value = false;
     deliveryCharges.value = 0.0;
     subTotal.value = 0.0;
     couponAmount.value = 0.0;
@@ -221,13 +297,23 @@ class CartController extends GetxController {
     /// ---------------- DELIVERY CHARGES ----------------
     if (cartItem.isNotEmpty) {
       if (selectedFoodType.value == "Delivery") {
-        // Use full precision (avoid toStringAsFixed(2) collapsing short trips to 0.00).
-        totalDistance.value = Constant.getDistanceKm(
-          lat1: selectedAddress.value.location!.latitude.toString(),
-          lng1: selectedAddress.value.location!.longitude.toString(),
-          lat2: vendorModel.value.latitude.toString(),
-          lng2: vendorModel.value.longitude.toString(),
-        );
+        final addrLat = selectedAddress.value.location?.latitude ??
+            Constant.selectedLocation.location?.latitude;
+        final addrLng = selectedAddress.value.location?.longitude ??
+            Constant.selectedLocation.location?.longitude;
+        final vLat = vendorModel.value.latitude;
+        final vLng = vendorModel.value.longitude;
+
+        if (addrLat != null && addrLng != null && vLat != null && vLng != null) {
+          totalDistance.value = Constant.getDistanceKm(
+            lat1: addrLat.toString(),
+            lng1: addrLng.toString(),
+            lat2: vLat.toString(),
+            lng2: vLng.toString(),
+          );
+        } else {
+          totalDistance.value = 0.0;
+        }
 
         if (vendorModel.value.isSelfDelivery == true && Constant.isSelfDeliveryFeature == true) {
           deliveryCharges.value = 0.0;
@@ -255,21 +341,38 @@ class CartController extends GetxController {
 
     /// ---------------- PACKAGING & PLATFORM ----------------
     packagingCharge.value = Constant.roundAmount(
-      Constant.packagingChargeEnable == true && vendorModel.value.packagingCharge != null ? double.parse(vendorModel.value.packagingCharge.toString()) : 0.0,
+      Constant.packagingChargeEnable == true && vendorModel.value.packagingCharge != null
+          ? (double.tryParse(vendorModel.value.packagingCharge ?? '') ?? 0.0)
+          : 0.0,
     );
 
     platformFee.value = Constant.calculatePlatFormMeModel(platFromFeeModel: Constant.platformFeeModel);
 
     /// ---------------- SUBTOTAL ----------------
     for (var element in cartItem) {
-      final price = double.parse((element.discountPrice != null && double.parse(element.discountPrice.toString()) > 0) ? element.discountPrice.toString() : element.price.toString());
+      final discountVal = double.tryParse(element.discountPrice ?? '') ?? 0.0;
+      final priceVal = double.tryParse(element.price ?? '') ?? 0.0;
+      final price = discountVal > 0 ? discountVal : priceVal;
 
-      final qty = double.parse(element.quantity.toString());
-      final extras = double.parse(element.extrasPrice.toString());
+      final qty = double.tryParse('${element.quantity ?? ''}') ?? 0.0;
+      final extras = double.tryParse(element.extrasPrice ?? '') ?? 0.0;
 
       subTotal.value += (price * qty) + (extras * qty);
     }
     subTotal.value = Constant.roundAmount(subTotal.value);
+    print("  Subtotal calculated: ${subTotal.value}");
+    print("  Delivery charges: ${deliveryCharges.value}");
+    print("  Packaging charge enable: ${Constant.packagingChargeEnable}");
+    print("  Vendor packaging charge: ${vendorModel.value.packagingCharge}");
+
+    /// ---------------- ADMIN FREE DELIVERY ----------------
+    if (freeDeliveryByAdminModel.value.isEnableFreeDelivery == true && deliveryCharges.value != 0.0) {
+      final freeDistance = double.tryParse("${freeDeliveryByAdminModel.value.freeDeliveryDistance ?? 0.0}") ?? 0.0;
+      final freeOver = double.tryParse("${freeDeliveryByAdminModel.value.freeDeliveryOver ?? 0.0}") ?? 0.0;
+      if (totalDistance.value <= freeDistance || subTotal.value > freeOver) {
+        isEnableFreeDeliveryByAdmin.value = true;
+      }
+    }
 
     /// ---------------- COUPON ----------------
     if (selectedCouponModel.value.id != null) {
@@ -285,19 +388,21 @@ class CartController extends GetxController {
       final day = DateFormat('EEEE', 'en_US').format(now);
       final date = DateFormat('dd-MM-yyyy').format(now);
 
-      for (var element in vendorModel.value.specialDiscount!) {
+      for (var element in vendorModel.value.specialDiscount ?? []) {
         if (day == element.day.toString()) {
           for (var slot in element.timeslot ?? []) {
             if (slot.discountType == "delivery") {
-              final start = DateFormat("dd-MM-yyyy HH:mm").parse("$date ${slot.from}");
-              final end = DateFormat("dd-MM-yyyy HH:mm").parse("$date ${slot.to}");
+              try {
+                final start = DateFormat("dd-MM-yyyy HH:mm").parse("$date ${slot.from}");
+                final end = DateFormat("dd-MM-yyyy HH:mm").parse("$date ${slot.to}");
 
-              if (isCurrentDateInRange(start, end)) {
-                specialDiscount.value = double.parse(slot.discount.toString());
-                specialType.value = slot.type.toString();
+                if (isCurrentDateInRange(start, end)) {
+                  specialDiscount.value = double.tryParse('${slot.discount ?? ''}') ?? 0.0;
+                  specialType.value = slot.type.toString();
 
-                specialDiscountAmount.value = Constant.roundAmount(slot.type == "percentage" ? (subTotal.value * specialDiscount.value / 100) : specialDiscount.value);
-              }
+                  specialDiscountAmount.value = Constant.roundAmount(slot.type == "percentage" ? (subTotal.value * specialDiscount.value / 100) : specialDiscount.value);
+                }
+              } catch (_) {}
             }
           }
         }
@@ -309,21 +414,23 @@ class CartController extends GetxController {
     double discountRatio = 0.0;
 
     if (subTotal.value > 0 && totalDiscount > 0) {
-      discountRatio = totalDiscount / subTotal.value;
+      discountRatio = (totalDiscount / subTotal.value).clamp(0.0, 1.0);
     }
 
     /// ---------------- PRODUCT TAX (AFTER DISCOUNT) ----------------
     if (Constant.taxScope == "product") {
       for (var element in cartItem) {
-        final price = double.parse((element.discountPrice != null && double.parse(element.discountPrice.toString()) > 0) ? element.discountPrice.toString() : element.price.toString());
+        final discountVal = double.tryParse(element.discountPrice ?? '') ?? 0.0;
+        final priceVal = double.tryParse(element.price ?? '') ?? 0.0;
+        final price = discountVal > 0 ? discountVal : priceVal;
 
-        final qty = double.parse(element.quantity.toString());
-        final extras = double.parse(element.extrasPrice.toString());
+        final qty = double.tryParse('${element.quantity ?? ''}') ?? 0.0;
+        final extras = double.tryParse(element.extrasPrice ?? '') ?? 0.0;
 
         final itemAmount = (price * qty) + (extras * qty);
         final discountedItemAmount = itemAmount - (itemAmount * discountRatio);
 
-        for (var taxElement in element.taxSetting!) {
+        for (var taxElement in element.taxSetting ?? []) {
           if (taxElement.type == "fix") {
             productTaxAmount.value += Constant.calculateTax(
                   amount: discountedItemAmount.toString(),
@@ -344,7 +451,7 @@ class CartController extends GetxController {
     if (Constant.taxScope == "order") {
       for (var taxElement in Constant.orderProductTaxList ?? []) {
         orderTaxAmount.value += Constant.calculateTax(
-          amount: (subTotal.value - totalDiscount).toString(),
+          amount: maths.max(0.0, subTotal.value - totalDiscount).toString(),
           taxModel: taxElement,
         );
       }
@@ -352,9 +459,10 @@ class CartController extends GetxController {
 
     /// ---------------- DELIVERY TAX ----------------
     if (selectedFoodType.value != 'TakeAway' && vendorModel.value.isSelfDelivery != true) {
+      final effectiveDelivery = isEnableFreeDeliveryByAdmin.value ? 0.0 : deliveryCharges.value;
       for (var taxElement in Constant.driverDeliveryTaxList ?? []) {
         driverDeliveryTaxAmount.value += Constant.calculateTax(
-          amount: deliveryCharges.value.toString(),
+          amount: effectiveDelivery.toString(),
           taxModel: taxElement,
         );
       }
@@ -392,7 +500,7 @@ class CartController extends GetxController {
 
     deliveryTips.value = Constant.roundAmount(deliveryTips.value);
     totalAmount.value = Constant.roundAmount(
-      (subTotal.value - totalDiscount) +
+      maths.max(0.0, subTotal.value - totalDiscount) +
           totalTaxAmount.value +
           (isEnableFreeDeliveryByAdmin.value ? 0 : deliveryCharges.value) +
           deliveryTips.value +
@@ -400,7 +508,64 @@ class CartController extends GetxController {
           platformFee.value,
     );
 
+    print("CartController.calculatePrice: Calculation complete");
+    print("  SubTotal: ${subTotal.value}");
+    print("  Coupon Discount: ${couponAmount.value}");
+    print("  Special Discount: ${specialDiscountAmount.value}");
+    print("  Packaging Charge: ${packagingCharge.value}");
+    print("  Delivery Fee: ${deliveryCharges.value}");
+    print("  Delivery Tips: ${deliveryTips.value}");
+    print("  Platform Fee: ${platformFee.value}");
+    print("  Total Tax: ${totalTaxAmount.value}");
+    print("  TOTAL AMOUNT: ${totalAmount.value}");
+
+    await _applyServerQuote();
     getCashback();
+  }
+
+  int _quoteSeq = 0;
+
+  /// The backend prices every order (delivery fee, platform fee, packaging, taxes and discounts
+  /// come from the admin panel settings), so the cart shows the backend's quote instead of numbers
+  /// worked out on the phone. The local calculation above stays as the fallback when offline.
+  Future<void> _applyServerQuote() async {
+    final seq = ++_quoteSeq;
+    try {
+      final vendorId = vendorModel.value.id;
+      if (cartItem.isEmpty || vendorId == null || vendorId.isEmpty) return;
+      final takeAway = selectedFoodType.value != 'Delivery';
+      if (!takeAway && selectedAddress.value.location?.latitude == null) return;
+
+      final q = OrderModel()
+        ..vendorID = vendorId
+        ..products = cartItem
+        ..takeAway = takeAway
+        ..address = selectedAddress.value
+        ..couponCode = selectedCouponModel.value.code
+        ..tipAmount = deliveryTips.value.toString()
+        ..scheduleTime = deliveryType.value == "schedule" ? Timestamp.fromDate(scheduleDateTime.value) : null;
+      final res = await ApiService().post(ApiConfig.orderQuote, q.toJson());
+      if (seq != _quoteSeq) return; // a newer calculation is already running
+      if (!ApiService().isSuccess(res)) {
+        log('quote refused: ${res.statusCode} ${res.body}');
+        return;
+      }
+      final d = ApiService().parseResponse(res);
+      double n(String k) => double.tryParse('${d[k] ?? ''}') ?? 0.0;
+      if (d['total'] == null) return;
+
+      deliveryCharges.value = Constant.roundAmount(n('deliveryCharge'));
+      isEnableFreeDeliveryByAdmin.value = d['isFreeDelivery'] == true;
+      packagingCharge.value = Constant.roundAmount(n('packagingCharge'));
+      platformFee.value = Constant.roundAmount(n('platformFee'));
+      couponAmount.value = Constant.roundAmount(n('discount'));
+      specialDiscountAmount.value = Constant.roundAmount(n('specialDiscountAmount'));
+      totalTaxAmount.value = Constant.roundAmount(n('taxAmount'));
+      totalAmount.value = Constant.roundAmount(n('total'));
+      print("CartController: using backend quote, total ${totalAmount.value}");
+    } catch (e) {
+      log('quote error (using local numbers): $e');
+    }
   }
 
   // Future<void> calculatePrice() async {
@@ -707,17 +872,15 @@ class CartController extends GetxController {
     }
   }
 
-  Future<void> setOrder() async {
-    ShowToastDialog.closeLoader();
-    ShowToastDialog.showLoader("Please wait");
+  Future<OrderModel?> _buildAndValidateOrderModel() async {
+    tempProduc.clear();
     if ((Constant.isSubscriptionModelApplied == true || Constant.adminCommission?.isEnabled == true) && vendorModel.value.subscriptionPlan != null) {
-      await FireStoreUtils.getVendorById(vendorModel.value.id!).then((vender) async {
-        if (vender?.subscriptionTotalOrders == '0' || vender?.subscriptionTotalOrders == null) {
-          ShowToastDialog.closeLoader();
-          ShowToastDialog.showToast("This vendor has reached their maximum order capacity. Please select a different vendor or try again later.");
-          return;
-        }
-      });
+      final vender = await FireStoreUtils.getVendorById(vendorModel.value.id!);
+      if (vender?.subscriptionTotalOrders == '0' || vender?.subscriptionTotalOrders == null) {
+        ShowToastDialog.closeLoader();
+        ShowToastDialog.showToast("This vendor has reached their maximum order capacity. Please select a different vendor or try again later.");
+        return null;
+      }
     }
 
     for (CartProductModel cartProduct in cartItem) {
@@ -743,18 +906,12 @@ class CartController extends GetxController {
     orderModel.discount = couponAmount.value;
     orderModel.couponId = selectedCouponModel.value.id;
     orderModel.paymentMethod = selectedPaymentMethod.value;
-    // Online Cashfree: never mark paid without a verified gateway order id.
     if (selectedPaymentMethod.value == PaymentGateway.cashfree.name) {
-      if (verifiedCashfreeOrderId == null || verifiedCashfreeOrderId!.isEmpty) {
-        ShowToastDialog.closeLoader();
-        ShowToastDialog.showToast("Payment not verified. Order was not placed.");
-        return;
-      }
-      orderModel.paymentStatus = "PAID";
+      orderModel.paymentStatus = (verifiedCashfreeOrderId != null && verifiedCashfreeOrderId!.isNotEmpty) ? "PAID" : "PENDING";
       orderModel.paymentTransactionId = verifiedCashfreeOrderId;
     } else if (selectedPaymentMethod.value == PaymentGateway.cod.name) {
       orderModel.paymentStatus = "COD";
-    } else if (selectedPaymentMethod.value == PaymentGateway.wallet.name) {
+    } else {
       orderModel.paymentStatus = "PAID";
     }
     orderModel.products = cartItem;
@@ -776,78 +933,32 @@ class CartController extends GetxController {
     orderModel.platformFee = platformFee.value.toString();
     orderModel.isPosOrder = false;
     orderModel.vendor?.packagingCharge = packagingCharge.value.toString();
+    return orderModel;
+  }
 
-    if (selectedPaymentMethod.value == PaymentGateway.wallet.name) {
-      WalletTransactionModel transactionModel = WalletTransactionModel(
-          id: Constant.getUuid(),
-          amount: double.parse(totalAmount.value.toString()),
-          date: Timestamp.now(),
-          paymentMethod: PaymentGateway.wallet.name,
-          transactionUser: "user",
-          userId: FireStoreUtils.getCurrentUid(),
-          isTopup: false,
-          orderId: orderModel.id,
-          note: "Order Amount debited",
-          paymentStatus: "success");
+  Future<void> setOrder() async {
+    ShowToastDialog.closeLoader();
+    ShowToastDialog.showLoader("Please wait");
+    final orderModel = await _buildAndValidateOrderModel();
+    if (orderModel == null) return;
 
-      await FireStoreUtils.setWalletTransaction(transactionModel).then((value) async {
-        if (value == true) {
-          await FireStoreUtils.updateUserWallet(amount: "-${totalAmount.value.toString()}", userId: FireStoreUtils.getCurrentUid()).then((value) {});
-        }
-      });
+    // Online Cashfree: never mark paid without a verified gateway order id.
+    if (selectedPaymentMethod.value == PaymentGateway.cashfree.name &&
+        (verifiedCashfreeOrderId == null || verifiedCashfreeOrderId!.isEmpty)) {
+      ShowToastDialog.closeLoader();
+      ShowToastDialog.showToast("Payment not verified. Order was not placed.");
+      return;
     }
-    for (int i = 0; i < tempProduc.length; i++) {
-      await FireStoreUtils.getProductById(tempProduc[i].id!.split('~').first).then((value) async {
-        ProductModel? productModel = value;
-        if (tempProduc[i].variantInfo != null) {
-          if (productModel!.itemAttribute != null) {
-            for (int j = 0; j < productModel.itemAttribute!.variants!.length; j++) {
-              if (productModel.itemAttribute!.variants![j].variantId == tempProduc[i].id!.split('~').last) {
-                if (productModel.itemAttribute!.variants![j].variantQuantity != "-1") {
-                  productModel.itemAttribute!.variants![j].variantQuantity = (int.parse(productModel.itemAttribute!.variants![j].variantQuantity.toString()) - tempProduc[i].quantity!).toString();
-                }
-              }
-            }
-          } else {
-            if (productModel.quantity != -1) {
-              productModel.quantity = (productModel.quantity! - tempProduc[i].quantity!);
-            }
-          }
-        } else {
-          if (productModel!.quantity != -1) {
-            productModel.quantity = (productModel.quantity! - tempProduc[i].quantity!);
-          }
-        }
 
-        await FireStoreUtils.setProduct(productModel);
-      });
-    }
-    if (Constant.isCashbackActive == true && bestCashback.value.id != null) {
-      CashbackRedeemModel cashbackRedeemModel = CashbackRedeemModel(
-        id: Constant.getUuid(),
-        cashbackId: bestCashback.value.id,
-        userId: FireStoreUtils.getCurrentUid(),
-        orderId: orderModel.id,
-        createdAt: Timestamp.now(),
-      );
-      await FireStoreUtils.setCashbackRedeemModel(cashbackRedeemModel);
-    }
     Constant.sendOrderEmail(orderModel: orderModel);
-    await FireStoreUtils.getUserProfile(orderModel.vendor!.author.toString()).then(
-      (value) async {
-        if (value != null) {
-          if (orderModel.scheduleTime != null) {
-            SendNotification.sendFcmMessage(Constant.scheduleOrder, value.fcmToken ?? '', {});
-          } else {
-            SendNotification.sendFcmMessage(Constant.newOrderPlaced, value.fcmToken ?? '', {});
-          }
-        }
-      },
-    );
     await FireStoreUtils.setOrder(orderModel).then(
       (value) async {
         ShowToastDialog.closeLoader();
-        Get.off(const OrderPlacingScreen(), arguments: {"orderModel": orderModel});
+        if (value == true) {
+          Get.off(const OrderPlacingScreen(), arguments: {"orderModel": orderModel});
+        } else {
+          ShowToastDialog.showToast(FireStoreUtils.lastOrderError ?? "We couldn't place your order. Please try again.");
+        }
       },
     );
   }
@@ -1523,7 +1634,7 @@ class CartController extends GetxController {
     }
   }
 
-  static reset() {
+  static void reset() {
     accessToken = '';
     payToken = '';
     orderId = '';
@@ -1638,22 +1749,46 @@ class CartController extends GetxController {
   String? verifiedCashfreeOrderId;
 
   Future<void> cashFreeMakePayment({required BuildContext context, required String amount, required String paymentDesc}) async {
+    if (!Constant.isValidIndianPincode(selectedAddress.value.pincode)) {
+      final recovered = Constant.extractPincodeFromText(selectedAddress.value.locality);
+      if (recovered != null) {
+        selectedAddress.value.pincode = recovered;
+      }
+    }
+    if (!Constant.isValidIndianPincode(selectedAddress.value.pincode)) {
+      ShowToastDialog.showToast("Please update your delivery address with a valid 6-digit pincode");
+      return;
+    }
+
     ShowToastDialog.showLoader("Please wait");
     verifiedCashfreeOrderId = null;
+
+    final orderModel = await _buildAndValidateOrderModel();
+    if (orderModel == null) return;
+
+    final created = await FireStoreUtils.setOrder(orderModel);
+    if (created != true || (orderModel.id ?? '').isEmpty) {
+      ShowToastDialog.closeLoader();
+      ShowToastDialog.showToast(FireStoreUtils.lastOrderError ?? "We couldn't place your order. Please try again.");
+      return;
+    }
+
     final started = await CashfreeService().startCheckoutPayment(
-      cashfree: cashfreeModel.value,
-      userModel: userModel.value,
-      amount: double.parse(double.parse(amount).toStringAsFixed(2)),
-      paymentDesc: paymentDesc,
+      createPayload: {
+        'purpose': 'order',
+        'orderId': orderModel.id!,
+      },
       onVerifying: () {
         ShowToastDialog.showLoader("Verifying payment...");
       },
       onSuccess: (orderId) async {
-        // onSuccess is only invoked after Cashfree Get Order reports PAID.
         verifiedCashfreeOrderId = orderId;
+        orderModel.paymentStatus = "PAID";
+        orderModel.paymentTransactionId = orderId;
+        Constant.sendOrderEmail(orderModel: orderModel);
         ShowToastDialog.closeLoader();
         ShowToastDialog.showToast("Payment Successful!!");
-        await placeOrder();
+        Get.off(const OrderPlacingScreen(), arguments: {"orderModel": orderModel});
       },
       onError: (message) {
         verifiedCashfreeOrderId = null;
@@ -1662,7 +1797,6 @@ class CartController extends GetxController {
       },
     );
     if (started) {
-      // Checkout UI is open; close create-order loader. Verify step shows its own loader via toast path.
       ShowToastDialog.closeLoader();
     }
   }

@@ -14,7 +14,6 @@ class DashBoardController extends GetxController {
 
   @override
   void onInit() {
-    // TODO: implement onInit
 
     super.onInit();
     getInit();
@@ -61,7 +60,7 @@ class DashBoardController extends GetxController {
   DateTime? currentBackPressTime;
   RxBool canPopNow = false.obs;
 
-  /// Bottom-nav index of Wallet when wallet is enabled (Home, Fav, Wallet, …).
+  /// Bottom-nav index of Wallet when wallet is enabled (Home, Fav, Wallet, â€¦).
   int get walletTabIndex => Constant.walletSetting == false ? -1 : 2;
 
   bool isWalletTab(int index) => walletTabIndex >= 0 && index == walletTabIndex;

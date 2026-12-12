@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:customer/utils/timestamp.dart';
 
 class ConversationModel {
   String? id;
@@ -25,11 +25,13 @@ class ConversationModel {
         messageType: parsedJson['messageType'] ?? '',
         videoThumbnail: parsedJson['videoThumbnail'] ?? '',
         url: parsedJson.containsKey('url')
-            ? parsedJson['url'] != null
+            ? parsedJson['url'] is Map
                 ? Url.fromJson(parsedJson['url'])
-                : null
+                : parsedJson['url'] is String
+                    ? Url(url: parsedJson['url'], mime: parsedJson['mime'] ?? '')
+                    : null
             : Url(),
-        createdAt: parsedJson['createdAt'] ?? Timestamp.now(),
+        createdAt: Timestamp.parse(parsedJson['createdAt']) ?? Timestamp.now(),
         seen: parsedJson['seen'],
         recordingTimer: parsedJson['recordingTimer']);
   }
@@ -43,7 +45,7 @@ class ConversationModel {
       'message': message,
       'messageType': messageType,
       'videoThumbnail': videoThumbnail,
-      'url': url == null ? null : url!.toJson(),
+      'url': url?.toJson(),
       'createdAt': createdAt,
       if (seen != null) 'seen': seen,
       'recordingTimer': recordingTimer

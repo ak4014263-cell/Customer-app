@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:cloud_firestore/cloud_firestore.dart' hide Constant;
+import 'package:customer/utils/timestamp.dart';
 import 'package:customer/app/dine_in_booking/dine_in_booking_screen.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/constant/send_notification.dart';
@@ -39,12 +39,19 @@ class DineInRestaurantDetailsController extends GetxController {
   RxString selectedTimeDiscount = '0'.obs;
   RxString selectedTimeDiscountType = ''.obs;
 
+  Timer? _sliderTimer;
+
   @override
   void onInit() {
-    // TODO: implement onInit
     getArgument();
     getRecord();
     super.onInit();
+  }
+
+  @override
+  void onClose() {
+    _sliderTimer?.cancel();
+    super.onClose();
   }
 
   Future<void> orderBook() async {
@@ -116,15 +123,17 @@ class DineInRestaurantDetailsController extends GetxController {
         dateList.add(model);
       }
     }
-    selectedDate.value = dateList.first.date;
+    if (dateList.isNotEmpty) {
+      selectedDate.value = dateList.first.date;
 
-    timeSet(selectedDate.value);
-    if (timeSlotList.isNotEmpty) {
-      selectedTimeSlot.value = DateFormat('hh:mm a').format(timeSlotList[0].time!);
+      timeSet(selectedDate.value);
+      if (timeSlotList.isNotEmpty) {
+        selectedTimeSlot.value = DateFormat('hh:mm a').format(timeSlotList[0].time!);
+      }
     }
   }
 
-  timeSet(Timestamp selectedDate) {
+  void timeSet(Timestamp selectedDate) {
     timeSlotList.clear();
 
     for (DateTime time = Constant.stringToDate(vendorModel.value.openDineTime.toString());
@@ -165,8 +174,10 @@ class DineInRestaurantDetailsController extends GetxController {
                     }
                   }
                 } else {
-                  TimeModel model = TimeModel(time: time, discountPer: "0", discountType: "amount");
-                  timeSlotList.add(model);
+                  if (timeSlotList.where((e) => e.time == time).isEmpty) {
+                    TimeModel model = TimeModel(time: time, discountPer: "0", discountType: "amount");
+                    timeSlotList.add(model);
+                  }
                 }
               }
             } else {
@@ -183,9 +194,10 @@ class DineInRestaurantDetailsController extends GetxController {
   }
 
   void animateSlider() {
+    _sliderTimer?.cancel();
     if (vendorModel.value.photos != null && vendorModel.value.photos!.isNotEmpty) {
-      Timer.periodic(const Duration(seconds: 2), (Timer timer) {
-        if (currentPage < vendorModel.value.photos!.length) {
+      _sliderTimer = Timer.periodic(const Duration(seconds: 2), (Timer timer) {
+        if (currentPage < vendorModel.value.photos!.length - 1) {
           currentPage++;
         } else {
           currentPage.value = 0;
@@ -204,7 +216,7 @@ class DineInRestaurantDetailsController extends GetxController {
 
   Rx<VendorModel> vendorModel = VendorModel().obs;
 
-  getArgument() async {
+  Future<void> getArgument() async {
     dynamic argumentData = Get.arguments;
     if (argumentData != null) {
       vendorModel.value = argumentData['vendorModel'];
@@ -217,7 +229,7 @@ class DineInRestaurantDetailsController extends GetxController {
     update();
   }
 
-  getFavouriteList() async {
+  Future<void> getFavouriteList() async {
     if (Constant.userModel != null) {
       await FireStoreUtils.getFavouriteRestaurant().then(
         (value) {
@@ -240,22 +252,8 @@ class DineInRestaurantDetailsController extends GetxController {
   RxBool isOpen = false.obs;
 
   void statusCheck() {
-    final now = DateTime.now();
-    var day = DateFormat('EEEE', 'en_US').format(now);
-    var date = DateFormat('dd-MM-yyyy').format(now);
-    for (var element in vendorModel.value.workingHours!) {
-      if (day == element.day.toString()) {
-        if (element.timeslot!.isNotEmpty) {
-          for (var element in element.timeslot!) {
-            var start = DateFormat("dd-MM-yyyy HH:mm").parse("$date ${element.from}");
-            var end = DateFormat("dd-MM-yyyy HH:mm").parse("$date ${element.to}");
-            if (isCurrentDateInRange(start, end)) {
-              isOpen.value = true;
-            }
-          }
-        }
-      }
-    }
+    // Same rule as the restaurant cards and the backend.
+    isOpen.value = Constant.statusCheckOpenORClose(vendorModel: vendorModel.value);
   }
 
   bool isCurrentDateInRangeDineIn(DateTime startDate, DateTime endDate, DateTime selected) {

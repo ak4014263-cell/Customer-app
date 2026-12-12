@@ -4,7 +4,6 @@ import 'package:customer/app/chat_screens/ChatVideoContainer.dart';
 import 'package:customer/app/chat_screens/full_screen_image_viewer.dart';
 import 'package:customer/app/chat_screens/full_screen_video_viewer.dart';
 import 'package:customer/app/dash_board_screens/dash_board_screen.dart';
-import 'package:customer/constant/collection_name.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/constant/show_toast_dialog.dart';
 import 'package:customer/controllers/help_support_controller.dart';
@@ -12,13 +11,10 @@ import 'package:customer/models/conversation_model.dart';
 import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/themes/responsive.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
-import 'package:customer/utils/dynamic_traslator.dart';
 import 'package:customer/utils/fire_store_utils.dart';
 import 'package:customer/utils/network_image_widget.dart';
 import 'package:customer/utils/preferences.dart';
 import 'package:customer/utils/translation_notifier.dart';
-import 'package:customer/widget/firebase_pagination/src/firestore_pagination.dart';
-import 'package:customer/widget/firebase_pagination/src/models/view_type.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:customer/widget/translated_text.dart';
@@ -89,24 +85,22 @@ class HelpSupportScreen extends StatelessWidget {
                         onTap: () {
                           FocusScope.of(context).unfocus();
                         },
-                        child: FirestorePagination(
-                          controller: controller.scrollController.value,
-                          physics: const BouncingScrollPhysics(),
-                          query: FireStoreUtils.fireStore.collection(CollectionName.chat).doc(FireStoreUtils.getCurrentUid()).collection('thread').orderBy(
-                                'createdAt',
-                                descending: true,
-                              ),
-                          isLive: true,
-                          shrinkWrap: true,
-                          reverse: true,
-                          onEmpty: Constant.showEmptyView(message: "No conversion found"),
-                          viewType: ViewType.list,
-                          // to fetch real-time data
-                          itemBuilder: (context, documentSnapshots, index) {
-                            ConversationModel inboxModel = ConversationModel.fromJson(documentSnapshots[index].data() as Map<String, dynamic>);
-                            return chatItemView(isMe: inboxModel.senderId == FireStoreUtils.getCurrentUid(), data: inboxModel, context: context, controller: controller);
-                          },
-                        ),
+                        child: Obx(() {
+                          if (controller.messages.isEmpty) {
+                            return Constant.showEmptyView(message: "No conversion found");
+                          }
+                          return ListView.builder(
+                            controller: controller.scrollController.value,
+                            physics: const BouncingScrollPhysics(),
+                            shrinkWrap: true,
+                            reverse: true,
+                            itemCount: controller.messages.length,
+                            itemBuilder: (context, index) {
+                              ConversationModel inboxModel = controller.messages[index];
+                              return chatItemView(isMe: inboxModel.senderId == FireStoreUtils.getCurrentUid(), data: inboxModel, context: context, controller: controller);
+                            },
+                          );
+                        }),
                       ),
                     ),
                     Padding(

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:developer';
 import 'package:customer/constant/constant.dart';
+import 'package:customer/constant/show_toast_dialog.dart';
 import 'package:customer/models/AttributesModel.dart';
 import 'package:customer/models/cart_product_model.dart';
 import 'package:customer/models/coupon_model.dart';
@@ -13,12 +14,12 @@ import 'package:customer/services/cart_provider.dart';
 import 'package:customer/services/firestore_cache_metrics.dart';
 import 'package:customer/services/firestore_read_cache.dart';
 import 'package:customer/services/menu_cache_repository.dart';
+import 'package:customer/services/socket_service.dart';
 import 'package:customer/utils/fire_store_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:get/get.dart';
-import 'package:intl/intl.dart';
 
 class RestaurantDetailsController extends GetxController {
   Rx<TextEditingController> searchEditingController = TextEditingController().obs;
@@ -30,6 +31,16 @@ class RestaurantDetailsController extends GetxController {
   RxBool isVag = false.obs;
   RxBool isNonVag = false.obs;
   RxBool isMenuOpen = false.obs;
+  RxString focusedProductId = ''.obs;
+
+  /// "Take me to this dish" request, for example from a cart line. Unlike [focusedProductId] it keeps
+  /// the full menu visible and only scrolls to the dish's section.
+  final RxInt scrollRequestTick = 0.obs;
+  String scrollToProductId = '';
+  String scrollToCategoryId = '';
+
+  /// The navigation arguments already applied, so a rebuild never re-applies them.
+  Object? handledFocusArgs;
 
   RxList<FavouriteModel> favouriteList = <FavouriteModel>[].obs;
   RxList<FavouriteItemModel> favouriteItemList = <FavouriteItemModel>[].obs;
@@ -40,23 +51,38 @@ class RestaurantDetailsController extends GetxController {
   RxList<CouponModel> couponList = <CouponModel>[].obs;
 
   StreamSubscription? _cartSubscription;
+  Timer? _sliderTimer;
+  Timer? _menuRefreshTimer;
+  void Function()? _stopMenuUpdates;
   bool _productsLoaded = false;
 
   @override
   void onInit() {
     getArgument();
+    // Stock / menu edits made in the admin panel or by orders arrive live.
+    _stopMenuUpdates = SocketService().on('menu.updated', (data) {
+      if (data is! Map) return;
+      final id = vendorModel.value.id?.toString();
+      if (id == null || id.isEmpty || data['vendorId']?.toString() != id) return;
+      _menuRefreshTimer?.cancel();
+      _menuRefreshTimer = Timer(const Duration(milliseconds: 600), () => refreshMenu());
+    });
     super.onInit();
   }
 
   @override
   void onClose() {
+    _stopMenuUpdates?.call();
+    _menuRefreshTimer?.cancel();
     _cartSubscription?.cancel();
+    _sliderTimer?.cancel();
     super.onClose();
   }
 
   void animateSlider() {
+    _sliderTimer?.cancel();
     if (vendorModel.value.photos != null && vendorModel.value.photos!.isNotEmpty) {
-      Timer.periodic(const Duration(seconds: 2), (Timer timer) {
+      _sliderTimer = Timer.periodic(const Duration(seconds: 2), (Timer timer) {
         if (currentPage < vendorModel.value.photos!.length - 1) {
           currentPage++;
         } else {
@@ -96,8 +122,24 @@ class RestaurantDetailsController extends GetxController {
     if (argumentData == null || argumentData['vendorModel'] == null) return;
 
     final incoming = argumentData['vendorModel'] as VendorModel;
+    final incomingProductId = argumentData['productId']?.toString() ?? '';
+    final scrollProduct = argumentData['scrollToProductId']?.toString() ?? '';
+    final scrollCategory = argumentData['categoryId']?.toString() ?? '';
+    handledFocusArgs = argumentData;
+    focusedProductId.value = incomingProductId;
+    if (incomingProductId.isEmpty) {
+      searchEditingController.value.clear();
+      isVag.value = false;
+      isNonVag.value = false;
+    }
     final sameVendor = vendorModel.value.id == incoming.id && _productsLoaded;
     if (sameVendor && !force) {
+      _applyFocusedProduct();
+      if (incomingProductId.isEmpty && (scrollProduct.isNotEmpty || scrollCategory.isNotEmpty)) {
+        // An earlier visit may have narrowed the menu to a single searched dish; show it all again.
+        filterRecord();
+        _requestScroll(scrollProduct, scrollCategory);
+      }
       return;
     }
 
@@ -115,7 +157,66 @@ class RestaurantDetailsController extends GetxController {
     await getProduct();
 
     isLoading.value = false;
+    if (incomingProductId.isEmpty) {
+      _requestScroll(scrollProduct, scrollCategory);
+    }
     await getFavouriteList();
+    update();
+  }
+
+  /// Asks the menu to scroll to a dish, or to its section when the dish itself is not listed.
+  void _requestScroll(String productId, String categoryId) {
+    if (productId.isEmpty && categoryId.isEmpty) return;
+
+    var category = categoryId;
+    final product = productId.isEmpty ? null : allProductList.firstWhereOrNull((p) => p.id == productId);
+    if (product != null && (product.categoryID ?? '').isNotEmpty) {
+      category = product.categoryID!; // the live menu is more trustworthy than a stale cart line
+    } else if (category.isEmpty) {
+      category = '__uncategorized__'; // how the menu groups dishes that have no section
+    }
+
+    scrollToProductId = productId;
+    scrollToCategoryId = category;
+    scrollRequestTick.value++;
+  }
+
+  /// Called by the menu once it has scrolled, so the request is not replayed later.
+  void consumeScrollRequest(String productId, String categoryId) {
+    if (scrollToProductId == productId && scrollToCategoryId == categoryId) {
+      scrollToProductId = '';
+      scrollToCategoryId = '';
+    }
+  }
+
+  void _applyFocusedProduct() {
+    final targetId = focusedProductId.value.trim();
+    if (targetId.isEmpty) return;
+
+    var idx = allProductList.indexWhere((p) => p.id == targetId);
+    if (idx == -1) {
+      final argProduct = Get.arguments is Map ? Get.arguments['productModel'] : null;
+      if (argProduct is ProductModel && argProduct.id == targetId) {
+        allProductList.insert(0, argProduct);
+        idx = 0;
+      } else {
+        ShowToastDialog.showToast("Selected item is currently unavailable.");
+        return;
+      }
+    }
+
+    final target = allProductList[idx];
+    isVag.value = false;
+    isNonVag.value = false;
+    searchEditingController.value.text = target.name ?? '';
+
+    final catIdx = vendorCategoryList.indexWhere((c) => c.id == target.categoryID);
+    if (catIdx > 0) {
+      final cat = vendorCategoryList.removeAt(catIdx);
+      vendorCategoryList.insert(0, cat);
+    }
+
+    productList.value = [target];
     update();
   }
 
@@ -126,21 +227,46 @@ class RestaurantDetailsController extends GetxController {
     }
 
     final vendorId = vendorModel.value.id.toString();
-    // Always refresh when opening restaurant so newly published items are not
-    // stuck behind a stale Redis/disk menu cache (restaurant shows 2, customer 1).
+    if (!forceRefresh) {
+      final cached = await FireStoreUtils.getProductByVendorId(
+        vendorId,
+        menuVersion: vendorModel.value.menuVersion,
+        forceRefresh: false,
+      );
+      if (cached.isNotEmpty) {
+        allProductList.value = cached;
+        productList.value = cached;
+        await _loadCategoriesForProducts();
+        _productsLoaded = true;
+        _applyFocusedProduct();
+        isLoading.value = false;
+        update();
+        if (kDebugMode) {
+          FirestoreCacheMetrics.log('restaurant_menu_instant', data: {
+            'vendorId': vendorId,
+            'products': productList.length,
+            'categories': vendorCategoryList.length,
+          });
+        }
+        // Silently revalidate in background so newly published items still appear.
+        // ignore: unawaited_futures
+        _refreshMenuInBackground(vendorId);
+        return;
+      }
+    }
+
     final value = await FireStoreUtils.getProductByVendorId(
       vendorId,
       menuVersion: vendorModel.value.menuVersion,
-      forceRefresh: forceRefresh || !_productsLoaded,
+      forceRefresh: true,
     );
 
-    // Show every published product. itemLimit is enforced when adding products
-    // in the restaurant app — hiding already-published items confuses owners.
     allProductList.value = value;
     productList.value = value;
 
     await _loadCategoriesForProducts();
     _productsLoaded = true;
+    _applyFocusedProduct();
 
     if (kDebugMode) {
       FirestoreCacheMetrics.log('restaurant_menu_ready', data: {
@@ -149,6 +275,28 @@ class RestaurantDetailsController extends GetxController {
         'categories': vendorCategoryList.length,
       });
     }
+  }
+
+  Future<void> _refreshMenuInBackground(String vendorId) async {
+    try {
+      final fresh = await FireStoreUtils.getProductByVendorId(
+        vendorId,
+        menuVersion: vendorModel.value.menuVersion,
+        forceRefresh: true,
+      );
+      if (vendorModel.value.id.toString() != vendorId) return;
+      if (fresh.isEmpty && allProductList.isNotEmpty) return;
+      final oldIds = allProductList.map((e) => '${e.id}:${e.price}:${e.disPrice}:${e.publish}').join(',');
+      final newIds = fresh.map((e) => '${e.id}:${e.price}:${e.disPrice}:${e.publish}').join(',');
+      if (oldIds != newIds) {
+        allProductList.value = fresh;
+        if (searchEditingController.value.text.trim().isEmpty) {
+          productList.value = fresh;
+        }
+        await _loadCategoriesForProducts();
+        update();
+      }
+    } catch (_) {}
   }
 
   /// Unique category IDs only — avoids N+1 reads (one per product).
@@ -211,27 +359,27 @@ class RestaurantDetailsController extends GetxController {
   }
 
   void searchProduct(String name) {
-    if (name.isEmpty) {
-      productList.clear();
-      productList.addAll(allProductList);
-    } else {
-      isVag.value = false;
-      isNonVag.value = false;
-      productList.value = allProductList.where((p0) => p0.name!.toLowerCase().contains(name.toLowerCase())).toList();
-    }
-    update();
+    filterRecord();
   }
 
   void filterRecord() {
-    if (isVag.value == true && isNonVag.value == true) {
-      productList.value = allProductList.where((p0) => p0.nonveg == true || p0.nonveg == false).toList();
-    } else if (isVag.value == true && isNonVag.value == false) {
-      productList.value = allProductList.where((p0) => p0.nonveg == false).toList();
+    final q = searchEditingController.value.text.trim().toLowerCase();
+    Iterable<ProductModel> base = allProductList;
+
+    if (isVag.value == true && isNonVag.value == false) {
+      base = base.where((p0) => p0.nonveg == false);
     } else if (isVag.value == false && isNonVag.value == true) {
-      productList.value = allProductList.where((p0) => p0.nonveg == true).toList();
-    } else if (isVag.value == false && isNonVag.value == false) {
-      productList.value = allProductList.where((p0) => p0.nonveg == true || p0.nonveg == false).toList();
+      base = base.where((p0) => p0.nonveg == true);
     }
+
+    if (q.isNotEmpty) {
+      base = base.where((p0) =>
+          (p0.name ?? '').toLowerCase().contains(q) ||
+          (p0.description ?? '').toLowerCase().contains(q));
+    }
+
+    productList.value = base.toList();
+    update();
   }
 
   Future<List<ProductModel>> getProductByCategory(VendorCategoryModel vendorCategoryModel) async {
@@ -265,22 +413,8 @@ class RestaurantDetailsController extends GetxController {
   RxBool isOpen = false.obs;
 
   void statusCheck() {
-    final now = DateTime.now();
-    var day = DateFormat('EEEE', 'en_US').format(now);
-    var date = DateFormat('dd-MM-yyyy').format(now);
-    for (var element in vendorModel.value.workingHours ?? []) {
-      if (day == element.day.toString()) {
-        if (element.timeslot!.isNotEmpty) {
-          for (var element in element.timeslot!) {
-            var start = DateFormat("dd-MM-yyyy HH:mm").parse("$date ${element.from}");
-            var end = DateFormat("dd-MM-yyyy HH:mm").parse("$date ${element.to}");
-            if (isCurrentDateInRange(start, end)) {
-              isOpen.value = true;
-            }
-          }
-        }
-      }
-    }
+    // Same rule as the restaurant cards and the backend, so the label never disagrees with checkout.
+    isOpen.value = Constant.statusCheckOpenORClose(vendorModel: vendorModel.value);
   }
 
   bool isCurrentDateInRange(DateTime startDate, DateTime endDate) {
@@ -306,14 +440,24 @@ class RestaurantDetailsController extends GetxController {
     String adOnsPrice = "0";
 
     if (productModel.itemAttribute != null) {
-      if (productModel.itemAttribute!.variants!.where((element) => element.variantSku == selectedVariants.join('-')).isNotEmpty) {
+      final matchingVariants = productModel.itemAttribute!.variants!.where((element) => element.variantSku == selectedVariants.join('-'));
+      if (matchingVariants.isNotEmpty) {
         variantPrice =
-            Constant.productCommissionPrice(vendorModel.value, productModel.itemAttribute!.variants!.where((element) => element.variantSku == selectedVariants.join('-')).first.variantPrice ?? '0');
+            Constant.productCommissionPrice(vendorModel.value, matchingVariants.first.variantPrice ?? '0');
+      } else if (productModel.itemAttribute!.variants!.isNotEmpty) {
+        // Fallback to first variant if no exact match found
+        variantPrice =
+            Constant.productCommissionPrice(vendorModel.value, productModel.itemAttribute!.variants!.first.variantPrice ?? '0');
+      } else {
+        // Fallback to base product price
+        String price = Constant.productCommissionPrice(vendorModel.value, productModel.price.toString());
+        String disPrice = (double.tryParse(productModel.disPrice.toString()) ?? 0.0) <= 0 ? "0" : Constant.productCommissionPrice(vendorModel.value, productModel.disPrice.toString());
+        variantPrice = (double.tryParse(disPrice) ?? 0.0) <= 0 ? price : disPrice;
       }
     } else {
       String price = Constant.productCommissionPrice(vendorModel.value, productModel.price.toString());
-      String disPrice = double.parse(productModel.disPrice.toString()) <= 0 ? "0" : Constant.productCommissionPrice(vendorModel.value, productModel.disPrice.toString());
-      if (double.parse(disPrice) <= 0) {
+      String disPrice = (double.tryParse(productModel.disPrice.toString()) ?? 0.0) <= 0 ? "0" : Constant.productCommissionPrice(vendorModel.value, productModel.disPrice.toString());
+      if ((double.tryParse(disPrice) ?? 0.0) <= 0) {
         variantPrice = price;
       } else {
         variantPrice = disPrice;
@@ -349,17 +493,21 @@ class RestaurantDetailsController extends GetxController {
     CartProductModel cartProductModel = CartProductModel();
 
     String adOnsPrice = "0";
-    for (int i = 0; i < productModel.addOnsPrice!.length; i++) {
-      if (selectedAddOns.contains(productModel.addOnsTitle![i]) == true && productModel.addOnsPrice![i] != '0') {
-        adOnsPrice = (double.parse(adOnsPrice.toString()) + double.parse(Constant.productCommissionPrice(vendorModel.value, productModel.addOnsPrice![i].toString()))).toString();
+    final addOnPrices = productModel.addOnsPrice ?? [];
+    final addOnTitles = productModel.addOnsTitle ?? [];
+    for (int i = 0; i < addOnPrices.length && i < addOnTitles.length; i++) {
+      if (selectedAddOns.contains(addOnTitles[i]) == true && addOnPrices[i] != '0') {
+        adOnsPrice = ((double.tryParse(adOnsPrice) ?? 0.0) +
+                (double.tryParse(Constant.productCommissionPrice(vendorModel.value, addOnPrices[i].toString())) ?? 0.0))
+            .toString();
       }
     }
 
     if (variantInfo != null) {
-      cartProductModel.id = "${productModel.id!}~${variantInfo.variantId.toString()}";
-      cartProductModel.name = productModel.name!;
-      cartProductModel.photo = productModel.photo!;
-      cartProductModel.categoryId = productModel.categoryID!;
+      cartProductModel.id = "${productModel.id ?? ''}~${variantInfo.variantId.toString()}";
+      cartProductModel.name = productModel.name ?? '';
+      cartProductModel.photo = productModel.photo ?? '';
+      cartProductModel.categoryId = productModel.categoryID ?? '';
       cartProductModel.price = price;
       cartProductModel.discountPrice = discountPrice;
       cartProductModel.vendorID = vendorModel.value.id;
@@ -370,10 +518,10 @@ class RestaurantDetailsController extends GetxController {
       cartProductModel.taxSetting =
           Constant.taxScope == "order" ? [] : Constant.taxProductList?.where((activeTax) => productModel.taxSetting?.any((productTax) => productTax.id == activeTax.id) ?? false).toList();
     } else {
-      cartProductModel.id = productModel.id!;
-      cartProductModel.name = productModel.name!;
-      cartProductModel.photo = productModel.photo!;
-      cartProductModel.categoryId = productModel.categoryID!;
+      cartProductModel.id = productModel.id ?? '';
+      cartProductModel.name = productModel.name ?? '';
+      cartProductModel.photo = productModel.photo ?? '';
+      cartProductModel.categoryId = productModel.categoryID ?? '';
       cartProductModel.price = price;
       cartProductModel.discountPrice = discountPrice;
       cartProductModel.vendorID = vendorModel.value.id;

@@ -2,17 +2,25 @@ import 'package:customer/constant/constant.dart';
 import 'package:customer/models/cart_product_model.dart';
 import 'package:customer/models/order_model.dart';
 import 'package:customer/services/cart_provider.dart';
+import 'package:customer/services/socket_service.dart';
 import 'package:customer/utils/fire_store_utils.dart';
 import 'package:get/get.dart';
 
 class OrderDetailsController extends GetxController {
   RxBool isLoading = true.obs;
 
+  void Function()? _stopOrderUpdates;
+
   @override
   void onInit() {
-    // TODO: implement onInit
     getArgument();
     super.onInit();
+  }
+
+  @override
+  void onClose() {
+    _stopOrderUpdates?.call();
+    super.onClose();
   }
 
   Rx<OrderModel> orderModel = OrderModel().obs;
@@ -24,6 +32,27 @@ class OrderDetailsController extends GetxController {
     }
     calculatePrice();
     update();
+    _listenForStatusChanges();
+  }
+
+  /// Shows status changes (accepted, picked up, delivered ...) as they happen, with no refresh.
+  Future<void> _listenForStatusChanges() async {
+    final orderId = orderModel.value.id;
+    if (orderId == null || orderId.isEmpty) return;
+    _stopOrderUpdates?.call();
+    _stopOrderUpdates = SocketService().onOrderUpdate((data) {
+      if (data is! Map) return;
+      final map = Map<String, dynamic>.from(data);
+      if (map['id']?.toString() != orderId) return;
+      try {
+        // Prices are fixed once an order is placed, so only the order itself is replaced;
+        // calculatePrice() is not run again because its tax total accumulates.
+        orderModel.value = OrderModel.fromJson(map);
+        update();
+      } catch (_) {}
+    });
+    await SocketService().connect();
+    SocketService().subscribeOrder(orderId);
   }
 
   RxDouble totalDistance = 0.0.obs;
@@ -57,27 +86,29 @@ class OrderDetailsController extends GetxController {
     totalTaxAmount.value = 0.0;
 
     /// ---------------- SUBTOTAL ----------------
-    for (var element in orderModel.value.products!) {
-      final double price = (double.parse(element.discountPrice.toString()) > 0) ? double.parse(element.discountPrice.toString()) : double.parse(element.price.toString());
+    for (var element in orderModel.value.products ?? []) {
+      final double discountVal = double.tryParse('${element.discountPrice ?? ''}') ?? 0.0;
+      final double priceVal = double.tryParse('${element.price ?? ''}') ?? 0.0;
+      final double price = (discountVal > 0) ? discountVal : priceVal;
 
-      final double qty = double.parse(element.quantity.toString());
-      final double extras = double.parse(element.extrasPrice.toString());
+      final double qty = double.tryParse('${element.quantity ?? ''}') ?? 0.0;
+      final double extras = double.tryParse('${element.extrasPrice ?? ''}') ?? 0.0;
 
       subTotal.value += (price * qty) + (extras * qty);
     }
     subTotal.value = Constant.roundAmount(subTotal.value);
 
     /// ---------------- DISCOUNTS ----------------
-    couponAmount.value = Constant.roundAmount(double.parse(orderModel.value.discount.toString()));
+    couponAmount.value = Constant.roundAmount(double.tryParse('${orderModel.value.discount ?? ''}') ?? 0.0);
 
     if (orderModel.value.specialDiscount != null && orderModel.value.specialDiscount!['special_discount'] != null) {
-      specialDiscountAmount.value = Constant.roundAmount(double.parse(orderModel.value.specialDiscount!['special_discount'].toString()));
+      specialDiscountAmount.value = Constant.roundAmount(double.tryParse('${orderModel.value.specialDiscount!['special_discount'] ?? ''}') ?? 0.0);
     }
 
     if (orderModel.value.taxSetting != null) {
       for (var element in orderModel.value.taxSetting!) {
         taxAmount.value =
-            taxAmount.value + Constant.calculateTax(amount: (subTotal.value - double.parse(orderModel.value.discount.toString()) - specialDiscountAmount.value).toString(), taxModel: element);
+            taxAmount.value + Constant.calculateTax(amount: (subTotal.value - (double.tryParse('${orderModel.value.discount ?? ''}') ?? 0.0) - specialDiscountAmount.value).toString(), taxModel: element);
       }
     }
 
@@ -91,17 +122,19 @@ class OrderDetailsController extends GetxController {
 
     /// ---------------- PRODUCT TAX (AFTER DISCOUNT) ----------------
     if (orderModel.value.taxScope == "product") {
-      for (var element in orderModel.value.products!) {
-        final double price = (double.parse(element.discountPrice.toString()) > 0) ? double.parse(element.discountPrice.toString()) : double.parse(element.price.toString());
+      for (var element in orderModel.value.products ?? []) {
+        final double discountVal = double.tryParse('${element.discountPrice ?? ''}') ?? 0.0;
+        final double priceVal = double.tryParse('${element.price ?? ''}') ?? 0.0;
+        final double price = (discountVal > 0) ? discountVal : priceVal;
 
-        final double qty = double.parse(element.quantity.toString());
-        final double extras = double.parse(element.extrasPrice.toString());
+        final double qty = double.tryParse('${element.quantity ?? ''}') ?? 0.0;
+        final double extras = double.tryParse('${element.extrasPrice ?? ''}') ?? 0.0;
 
         final double itemAmount = (price * qty) + (extras * qty);
 
         final double discountedItemAmount = itemAmount - (itemAmount * discountRatio);
 
-        for (var taxElement in element.taxSetting!) {
+        for (var taxElement in element.taxSetting ?? []) {
           if (taxElement.type == "fix") {
             productTaxAmount.value += Constant.calculateTax(
                   amount: discountedItemAmount.toString(),
@@ -129,13 +162,13 @@ class OrderDetailsController extends GetxController {
     }
 
     /// ---------------- OTHER CHARGES ----------------
-    deliveryCharges.value = Constant.roundAmount(double.parse(orderModel.value.deliveryCharge.toString()));
+    deliveryCharges.value = Constant.roundAmount(double.tryParse('${orderModel.value.deliveryCharge ?? 0}') ?? 0.0);
 
-    deliveryTips.value = Constant.roundAmount(double.parse(orderModel.value.tipAmount.toString()));
+    deliveryTips.value = Constant.roundAmount(double.tryParse('${orderModel.value.tipAmount ?? 0}') ?? 0.0);
 
-    packagingCharge.value = Constant.roundAmount(double.parse(orderModel.value.vendor!.packagingCharge.toString()));
+    packagingCharge.value = Constant.roundAmount(double.tryParse('${orderModel.value.vendor?.packagingCharge ?? 0}') ?? 0.0);
 
-    platformFee.value = Constant.roundAmount(double.parse(orderModel.value.platformFee ?? '0.0'));
+    platformFee.value = Constant.roundAmount(double.tryParse(orderModel.value.platformFee ?? '0.0') ?? 0.0);
 
     /// ---------------- DELIVERY TAX ----------------
     if (orderModel.value.takeAway != true && orderModel.value.vendor?.isSelfDelivery != true) {
@@ -181,10 +214,20 @@ class OrderDetailsController extends GetxController {
     totalAmount.value = Constant.roundAmount(
       (subTotal.value - totalDiscount) +
           totalTaxAmount.value +
-          (orderModel.value.isFreeDelivery == false ? deliveryCharges.value + deliveryTips.value : 0) +
+          (orderModel.value.isFreeDelivery == true ? 0 : deliveryCharges.value) +
+          deliveryTips.value +
           packagingCharge.value +
           platformFee.value,
     );
+
+    // The backend already priced this order (delivery charge, taxes, platform fee from the admin
+    // settings). Show exactly what was billed instead of re-deriving it on the phone.
+    if (orderModel.value.serverTotal != null) {
+      if (orderModel.value.serverTaxAmount != null) {
+        totalTaxAmount.value = Constant.roundAmount(orderModel.value.serverTaxAmount!);
+      }
+      totalAmount.value = Constant.roundAmount(orderModel.value.serverTotal!);
+    }
 
     isLoading.value = false;
   }
@@ -199,7 +242,8 @@ class OrderDetailsController extends GetxController {
   Future<bool> hasAnyPublishedProduct(List<CartProductModel>? products) async {
     if (products == null || products.isEmpty) return false;
     for (final item in products) {
-      final product = await FireStoreUtils.getProductById(item.id ?? '');
+      final productId = (item.id ?? '').split('~').first;
+      final product = await FireStoreUtils.getProductById(productId);
       if (product == null || product.publish == false) {
         return false;
       }

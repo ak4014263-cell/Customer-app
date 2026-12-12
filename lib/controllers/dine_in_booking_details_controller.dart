@@ -6,7 +6,6 @@ class DineInBookingDetailsController extends GetxController {
 
   @override
   void onInit() {
-    // TODO: implement onInit
     getArgument();
     super.onInit();
   }

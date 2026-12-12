@@ -14,7 +14,7 @@ class FullScreenVideoViewer extends StatefulWidget {
   const FullScreenVideoViewer({super.key, required this.videoUrl, required this.heroTag, this.videoFile});
 
   @override
-  _FullScreenVideoViewerState createState() => _FullScreenVideoViewerState();
+  State<FullScreenVideoViewer> createState() => _FullScreenVideoViewerState();
 }
 
 class _FullScreenVideoViewerState extends State<FullScreenVideoViewer> {

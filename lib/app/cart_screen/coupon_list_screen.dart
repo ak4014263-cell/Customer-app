@@ -47,11 +47,33 @@ class CouponListScreen extends StatelessWidget {
                     suffix: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       child: InkWell(
-                        onTap: () {
+                        onTap: () async {
                           if (controller.allCouponList.where((p0) => p0.code!.toLowerCase() == controller.couponCodeController.value.text.toLowerCase()).isNotEmpty) {
                             CouponModel element = controller.allCouponList.firstWhere((p0) => p0.code!.toLowerCase() == controller.couponCodeController.value.text.toLowerCase());
+                            final double previewDiscount = Constant.calculateDiscount(
+                              amount: controller.subTotal.value.toString(),
+                              offerModel: element,
+                            );
+                            if (previewDiscount >= controller.subTotal.value) {
+                              ShowToastDialog.showToast("Coupon discount cannot exceed subtotal");
+                              return;
+                            }
                             controller.selectedCouponModel.value = element;
-                            controller.calculatePrice();
+                            await controller.calculatePrice();
+                            await Get.dialog(
+                              AlertDialog(
+                                title: const Text("Coupon Applied!"),
+                                content: Text(
+                                  "${element.code ?? ''} applied successfully.\nYou saved ${Constant.amountShow(amount: controller.couponAmount.value.toString())}!",
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Get.back(),
+                                    child: const Text("OK"),
+                                  ),
+                                ],
+                              ),
+                            );
                             Get.back();
                           } else {
                             ShowToastDialog.showToast("Invalid Coupon");
@@ -149,12 +171,26 @@ class CouponListScreen extends StatelessWidget {
                                       height: 10,
                                     )),
                                     InkWell(
-                                      onTap: () {
+                                      onTap: () async {
                                         double couponAmount = Constant.calculateDiscount(amount: controller.subTotal.value.toString(), offerModel: couponModel);
 
                                         if (couponAmount < controller.subTotal.value) {
                                           controller.selectedCouponModel.value = couponModel;
-                                          controller.calculatePrice();
+                                          await controller.calculatePrice();
+                                          await Get.dialog(
+                                            AlertDialog(
+                                              title: const Text("Coupon Applied!"),
+                                              content: Text(
+                                                "${couponModel.code ?? ''} applied successfully.\nYou saved ${Constant.amountShow(amount: controller.couponAmount.value.toString())}!",
+                                              ),
+                                              actions: [
+                                                TextButton(
+                                                  onPressed: () => Get.back(),
+                                                  child: const Text("OK"),
+                                                ),
+                                              ],
+                                            ),
+                                          );
                                           Get.back();
                                         } else {
                                           ShowToastDialog.showToast("Coupon code not applied");

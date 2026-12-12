@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:convert';
 import 'dart:developer';
 
 import 'package:customer/app/chat_screens/driver_inbox_screen.dart';
 import 'package:customer/app/chat_screens/restaurant_inbox_screen.dart';
 import 'package:customer/app/dash_board_screens/dash_board_screen.dart';
 import 'package:customer/app/help_support_screen/help_support_screen.dart';
+import 'package:customer/app/order_list_screen/order_details_screen.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/controllers/dash_board_controller.dart';
 import 'package:customer/utils/fire_store_utils.dart';
@@ -14,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 
+@pragma('vm:entry-point')
 Future<void> firebaseMessageBackgroundHandle(RemoteMessage message) async {
   log("BackGround Message :: ${message.messageId}");
 }
@@ -48,7 +51,7 @@ class NotificationService {
               final data = jsonDecode(response.payload!);
               final String type = data['type'] ?? '';
               final String role = data['chatType'] ?? '';
-              handleMessageClick(type: type, role: role, isBgApp: false);
+              handleMessageClick(type: type, role: role, isBgApp: false, orderId: (data['orderId'] ?? '').toString());
             }
           });
       setupInteractedMessage();
@@ -56,10 +59,7 @@ class NotificationService {
   }
 
   Future<void> setupInteractedMessage() async {
-    // RemoteMessage? initialMessage = await FirebaseMessaging.instance.getInitialMessage();
-    // if (initialMessage != null) {
-    //   FirebaseMessaging.onBackgroundMessage((message) => firebaseMessageBackgroundHandle(message));
-    // }
+    FirebaseMessaging.onBackgroundMessage(firebaseMessageBackgroundHandle);
 
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       log("::::::::::::onMessage:::::::::::::::::");
@@ -73,7 +73,7 @@ class NotificationService {
       if (message != null) {
         final String type = message.data['type'] ?? '';
         final String role = message.data['chatType'] ?? '';
-        handleMessageClick(type: type, role: role, isBgApp: true);
+        handleMessageClick(type: type, role: role, isBgApp: true, orderId: (message.data['orderId'] ?? '').toString());
       }
     });
     FirebaseMessaging.instance.getInitialMessage().then((message) {
@@ -81,7 +81,8 @@ class NotificationService {
       if (message != null) {
         final String type = message.data['type'] ?? '';
         final String role = message.data['chatType'] ?? '';
-        handleMessageClick(type: type, role: role, isBgApp: true);
+        // Cold start: give the splash screen time to open the dashboard first.
+        handleMessageClick(type: type, role: role, isBgApp: true, orderId: (message.data['orderId'] ?? '').toString(), coldStart: true);
       }
     });
     log("::::::::::::Permission authorized:::::::::::::::::");
@@ -96,23 +97,34 @@ class NotificationService {
     }
   }
 
-  Future<void> handleMessageClick({required String type, required String role, required bool isBgApp}) async {
+  Future<void> handleMessageClick({required String type, required String role, required bool isBgApp, String orderId = '', bool coldStart = false}) async {
     final String uid = FireStoreUtils.getCurrentUid();
     if (type == 'admin_chat' && uid.isNotEmpty) {
       await Preferences.setBoolean(Preferences.isClickOnNotification, true);
       if (isBgApp == false) {
         Get.offAll(HelpSupportScreen(isNavigateViaNotification: true));
       }
-    } else if (type == 'orderChat') {
+    } else if (type == 'orderChat' || type == 'chat') {
       DashBoardController dashBoardScreen = Get.put(DashBoardController());
       dashBoardScreen.selectedIndex.value = 4;
       Get.offAll(DashBoardScreen());
-      if (role == Constant.userRoleVendor) {
+      final normalizedRole = role.trim().toLowerCase();
+      if (role == Constant.userRoleVendor || normalizedRole == 'vendor' || normalizedRole == 'restaurant') {
         if (Constant.enableRestaurantCustomerChatCall) {
           Get.to(RestaurantInboxScreen());
         }
-      } else {
+      } else if (role == Constant.userRoleDriver || normalizedRole == 'driver') {
         Get.to(DriverInboxScreen());
+      } else {
+        // Default safely when chatType is missing or unrecognized
+        Get.to(DriverInboxScreen());
+      }
+    } else if (uid.isNotEmpty && orderId.isNotEmpty) {
+      // Any order update (accepted, ready, picked up, on the way, delivered ...): open that order.
+      if (coldStart) await Future<void>.delayed(const Duration(seconds: 3));
+      final order = await FireStoreUtils.getOrderByOrderId(orderId);
+      if (order != null) {
+        Get.to(const OrderDetailsScreen(), arguments: {'orderModel': order});
       }
     }
   }
@@ -141,7 +153,7 @@ class NotificationService {
       const DarwinNotificationDetails darwinNotificationDetails = DarwinNotificationDetails(presentAlert: true, presentBadge: true, presentSound: true);
       NotificationDetails notificationDetailsBoth = NotificationDetails(android: notificationDetails, iOS: darwinNotificationDetails);
       await FlutterLocalNotificationsPlugin().show(
-        id: 0,
+        id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
         title: message.notification!.title,
         body: message.notification!.body,
         notificationDetails: notificationDetailsBoth,

@@ -1,8 +1,5 @@
-import 'dart:convert';
-
-import 'package:customer/firebase_options.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:http/http.dart' as http;
+import 'package:customer/services/api_config.dart';
+import 'package:customer/services/api_service.dart';
 
 class DriverLiveLocation {
   final double latitude;
@@ -18,73 +15,34 @@ class DriverLiveLocation {
   });
 }
 
-/// Authenticated client for Redis-backed driver location (Cloud Functions).
-/// Never connects to Redis directly.
+/// Client for driver live location backed by Tangzo Self-Hosted Backend.
 class DriverTrackingApi {
   DriverTrackingApi._();
 
-  static Uri _callableUri(String functionName) {
-    final projectId = DefaultFirebaseOptions.currentPlatform.projectId;
-    return Uri.parse(
-      'https://us-central1-$projectId.cloudfunctions.net/$functionName',
-    );
-  }
+  static final ApiService _api = ApiService();
 
-  /// Returns null when Redis has no live location (TTL expired / offline).
-  /// [orderId] is required for authorization when reading another driver's location.
+  /// Returns null when no live location is available.
   static Future<DriverLiveLocation?> getDriverLocation({
     required String driverId,
     required String orderId,
   }) async {
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) {
-        return null;
-      }
-
-      final idToken = await user.getIdToken();
-      final response = await http
-          .post(
-            _callableUri('getDriverLocation'),
-            headers: {
-              'Authorization': 'Bearer $idToken',
-              'Content-Type': 'application/json',
-            },
-            body: jsonEncode({
-              'data': {
-                'driverId': driverId,
-                'orderId': orderId,
-              },
-            }),
-          )
+      final response = await _api
+          .get(ApiConfig.driverLocation(orderId))
           .timeout(const Duration(seconds: 12));
 
-      if (response.statusCode != 200) {
-        print('getDriverLocation HTTP ${response.statusCode}: ${response.body}');
+      if (!_api.isSuccess(response)) {
         return null;
       }
 
-      final decoded = jsonDecode(response.body);
-      if (decoded is Map && decoded['error'] != null) {
-        print('getDriverLocation callable error: ${decoded['error']}');
-        return null;
-      }
-
-      final result = decoded is Map ? decoded['result'] : null;
-      if (result is! Map || result['ok'] != true) {
-        return null;
-      }
-
-      final location = result['location'];
-      if (location == null) {
-        return null;
-      }
+      final decoded = _api.parseResponse(response);
+      final location = decoded['location'] ?? decoded;
       if (location is! Map) {
         return null;
       }
 
-      final lat = (location['latitude'] as num?)?.toDouble();
-      final lng = (location['longitude'] as num?)?.toDouble();
+      final lat = _toDouble(location['latitude']);
+      final lng = _toDouble(location['longitude']);
       if (lat == null || lng == null) {
         return null;
       }
@@ -92,12 +50,19 @@ class DriverTrackingApi {
       return DriverLiveLocation(
         latitude: lat,
         longitude: lng,
-        heading: (location['heading'] as num?)?.toDouble() ?? 0.0,
-        timestamp: (location['timestamp'] as num?)?.toInt() ?? 0,
+        heading: _toDouble(location['heading']) ?? 0.0,
+        timestamp: (location['timestamp'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
       );
     } catch (e) {
       print('getDriverLocation failed: $e');
       return null;
     }
+  }
+
+  static double? _toDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
   }
 }

@@ -1,5 +1,5 @@
 import 'package:bottom_picker/bottom_picker.dart';
-import 'package:cloud_firestore/cloud_firestore.dart' hide Constant;
+import 'package:customer/utils/timestamp.dart';
 import 'package:customer/app/address_screens/address_list_screen.dart';
 import 'package:customer/app/cart_screen/coupon_list_screen.dart';
 import 'package:customer/app/cart_screen/select_payment_screen.dart';
@@ -8,12 +8,10 @@ import 'package:customer/app/wallet_screen/wallet_screen.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/constant/show_toast_dialog.dart';
 import 'package:customer/controllers/cart_controller.dart';
-import 'package:customer/controllers/phonepay_controller.dart';
 import 'package:customer/models/cart_product_model.dart';
+import 'package:customer/models/coupon_model.dart';
 import 'package:customer/models/product_model.dart';
 import 'package:customer/models/user_model.dart';
-import 'package:customer/payment/createRazorPayOrderModel.dart';
-import 'package:customer/payment/rozorpayConroller.dart';
 import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/themes/responsive.dart';
 import 'package:customer/themes/round_button_fill.dart';
@@ -146,13 +144,17 @@ class CartScreen extends StatelessWidget {
                                   });
                                   return InkWell(
                                     onTap: () async {
-                                      await FireStoreUtils.getVendorById(productModel!.vendorID.toString()).then(
-                                        (value) {
-                                          if (value != null) {
-                                            Get.to(const RestaurantDetailsScreen(), arguments: {"vendorModel": value});
-                                          }
-                                        },
-                                      );
+                                      // The cart line already knows its restaurant; do not wait for the product lookup.
+                                      final vendorId = (cartProductModel.vendorID ?? productModel?.vendorID ?? '').toString();
+                                      if (vendorId.isEmpty) return;
+                                      final vendor = await FireStoreUtils.getVendorById(vendorId);
+                                      if (vendor == null) return;
+                                      // Open the restaurant at the section this dish was picked from.
+                                      Get.to(const RestaurantDetailsScreen(), arguments: {
+                                        "vendorModel": vendor,
+                                        "scrollToProductId": (cartProductModel.id ?? '').split('~').first,
+                                        "categoryId": cartProductModel.categoryId ?? '',
+                                      });
                                     },
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -393,7 +395,7 @@ class CartScreen extends StatelessWidget {
                                                         ),
                                                         Text(
                                                           Constant.amountShow(
-                                                              amount: (double.parse(cartProductModel.extrasPrice.toString()) * double.parse(cartProductModel.quantity.toString())).toString()),
+                                                              amount: ((double.tryParse(cartProductModel.extrasPrice?.toString() ?? '') ?? 0.0) * (double.tryParse(cartProductModel.quantity?.toString() ?? '') ?? 0.0)).toString()),
                                                           textAlign: TextAlign.start,
                                                           style: TextStyle(
                                                             fontFamily: AppThemeData.semiBold,
@@ -641,26 +643,79 @@ class CartScreen extends StatelessWidget {
                                   ),
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-                                    child: Row(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Expanded(
-                                          child: TranslatedText(
-                                            "Apply Coupons",
-                                            textAlign: TextAlign.start,
-                                            style: TextStyle(
-                                              fontFamily: AppThemeData.semiBold,
-                                              color: themeChange.getThem() ? AppThemeData.grey50 : AppThemeData.grey900,
-                                              fontSize: 16,
-                                            ),
+                                    child: controller.selectedCouponModel.value.id != null
+                                        ? Row(
+                                            crossAxisAlignment: CrossAxisAlignment.center,
+                                            children: [
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      "${controller.selectedCouponModel.value.code ?? 'Coupon'} Applied",
+                                                      style: TextStyle(
+                                                        fontFamily: AppThemeData.semiBold,
+                                                        color: AppThemeData.success400,
+                                                        fontSize: 16,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      "Saved ${Constant.amountShow(amount: controller.couponAmount.value.toString())}",
+                                                      style: TextStyle(
+                                                        fontFamily: AppThemeData.medium,
+                                                        color: themeChange.getThem() ? AppThemeData.grey300 : AppThemeData.grey600,
+                                                        fontSize: 13,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              InkWell(
+                                                onTap: () async {
+                                                  controller.selectedCouponModel.value = CouponModel();
+                                                  controller.couponCodeController.value.clear();
+                                                  await controller.calculatePrice();
+                                                  ShowToastDialog.showToast("Coupon removed");
+                                                },
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                                  decoration: BoxDecoration(
+                                                    color: AppThemeData.danger300.withOpacity(0.12),
+                                                    borderRadius: BorderRadius.circular(6),
+                                                  ),
+                                                  child: Text(
+                                                    "Remove",
+                                                    style: TextStyle(
+                                                      fontFamily: AppThemeData.semiBold,
+                                                      color: AppThemeData.danger300,
+                                                      fontSize: 13,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          )
+                                        : Row(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Expanded(
+                                                child: TranslatedText(
+                                                  "Apply Coupons",
+                                                  textAlign: TextAlign.start,
+                                                  style: TextStyle(
+                                                    fontFamily: AppThemeData.semiBold,
+                                                    color: themeChange.getThem() ? AppThemeData.grey50 : AppThemeData.grey900,
+                                                    fontSize: 16,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(
+                                                height: 5,
+                                              ),
+                                              const Icon(Icons.keyboard_arrow_right)
+                                            ],
                                           ),
-                                        ),
-                                        const SizedBox(
-                                          height: 5,
-                                        ),
-                                        const Icon(Icons.keyboard_arrow_right)
-                                      ],
-                                    ),
                                   ),
                                 ),
                               ),

@@ -69,9 +69,13 @@ class SearchScreen extends StatelessWidget {
             ),
             body: controller.isLoading.value
                 ? Constant.loader()
-                : controller.vendorSearchList.isEmpty && controller.productSearchList.isEmpty
-                    ? Center(child: Constant.showEmptyView(message: "Not Found"))
-                    : Padding(
+                : controller.searchTextController.value.text.trim().isEmpty
+                    ? _buildRecentSearchesView(context, controller, themeChange)
+                    : controller.vendorSearchList.isEmpty && controller.productSearchList.isEmpty
+                        ? (controller.isLoadingProducts.value
+                            ? Constant.loader()
+                            : Center(child: Constant.showEmptyView(message: "Not Found")))
+                        : Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                         child: SingleChildScrollView(
                           child: Column(
@@ -589,5 +593,108 @@ class SearchScreen extends StatelessWidget {
     }
 
     return {'price': price, 'disPrice': disPrice};
+  }
+
+  Widget _buildRecentSearchesView(BuildContext context, SearchScreenController controller, themeChange) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (controller.recentSearches.isEmpty)
+            Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const SizedBox(height: 100),
+                  Icon(
+                    Icons.search,
+                    size: 80,
+                    color: themeChange.getThem() ? AppThemeData.grey700 : AppThemeData.grey300,
+                  ),
+                  const SizedBox(height: 16),
+                  TranslatedText(
+                    "Start searching for restaurants and food",
+                    style: TextStyle(
+                      fontFamily: AppThemeData.medium,
+                      fontSize: 16,
+                      color: themeChange.getThem() ? AppThemeData.grey400 : AppThemeData.grey600,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TranslatedText(
+                      "Recent Searches",
+                      style: TextStyle(
+                        fontFamily: AppThemeData.bold,
+                        fontSize: 18,
+                        color: themeChange.getThem() ? AppThemeData.grey50 : AppThemeData.grey900,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        controller.clearRecentSearches();
+                      },
+                      child: TranslatedText(
+                        "Clear All",
+                        style: TextStyle(
+                          fontFamily: AppThemeData.medium,
+                          fontSize: 14,
+                          color: AppThemeData.primary300,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: controller.recentSearches.length,
+                  itemBuilder: (context, index) {
+                    final searchTerm = controller.recentSearches[index];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        Icons.history,
+                        color: themeChange.getThem() ? AppThemeData.grey400 : AppThemeData.grey600,
+                      ),
+                      title: Text(
+                        searchTerm,
+                        style: TextStyle(
+                          fontFamily: AppThemeData.regular,
+                          fontSize: 16,
+                          color: themeChange.getThem() ? AppThemeData.grey100 : AppThemeData.grey800,
+                        ),
+                      ),
+                      trailing: IconButton(
+                        icon: Icon(
+                          Icons.close,
+                          color: themeChange.getThem() ? AppThemeData.grey400 : AppThemeData.grey600,
+                        ),
+                        onPressed: () {
+                          controller.removeRecentSearch(searchTerm);
+                        },
+                      ),
+                      onTap: () {
+                        controller.searchTextController.value.text = searchTerm;
+                        controller.onSearchTextChanged(searchTerm);
+                      },
+                    );
+                  },
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
   }
 }

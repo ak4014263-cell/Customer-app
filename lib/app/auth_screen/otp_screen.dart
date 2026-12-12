@@ -1,13 +1,12 @@
-import 'package:customer/app/auth_screen/login_screen.dart';
 import 'package:customer/app/auth_screen/signup_screen.dart';
+import 'package:customer/app/dash_board_screens/dash_board_screen.dart';
+import 'package:customer/app/location_permission_screen/location_permission_screen.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/constant/show_toast_dialog.dart';
 import 'package:customer/controllers/otp_controller.dart';
-import 'package:customer/models/user_model.dart';
 import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/themes/round_button_fill.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
-import 'package:customer/utils/fire_store_utils.dart';
 import 'package:customer/utils/translation_notifier.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -121,46 +120,44 @@ class OtpScreen extends StatelessWidget {
                                 return;
                               }
 
-                              if (!await controller.verifyOtp(entered)) {
+                              ShowToastDialog.showLoader("Please wait");
+                              final userModel = await controller.verifyOtpUser(entered);
+                              ShowToastDialog.closeLoader();
+
+                              if (userModel == null) {
                                 ShowToastDialog.showToast(
                                     "Incorrect OTP. Please try again.");
                                 return;
                               }
 
-                              ShowToastDialog.showLoader("Please wait");
+                              Constant.userModel = userModel;
 
-                              try {
-                                final existingUser =
-                                    await FireStoreUtils.getUserByPhoneNumber(
-                                  countryCode: controller.countryCode.value,
-                                  phoneNumber: controller.phoneNumber.value,
-                                );
-
-                                ShowToastDialog.closeLoader();
-
-                                if (existingUser != null) {
-                                  ShowToastDialog.showToast(
-                                    "This WhatsApp number is already registered. Please login with your email and password.",
-                                  );
-                                  Get.offAll(const LoginScreen());
-                                  return;
+                              if ((userModel.firstName ?? '').trim().isNotEmpty) {
+                                if (userModel.shippingAddress != null &&
+                                    userModel.shippingAddress!.isNotEmpty) {
+                                  Constant.selectedLocation = userModel.shippingAddress!
+                                          .where((e) => e.isDefault == true)
+                                          .isNotEmpty
+                                      ? userModel.shippingAddress!
+                                          .firstWhere((e) => e.isDefault == true)
+                                      : userModel.shippingAddress!.first;
+                                  Get.offAll(const DashBoardScreen());
+                                } else {
+                                  Get.offAll(const LocationPermissionScreen());
                                 }
-
-                                final UserModel userModel = UserModel()
-                                  ..countryCode = controller.countryCode.value
-                                  ..countryISOCode =
-                                      controller.countryISOCode.value
-                                  ..phoneNumber = controller.phoneNumber.value
-                                  ..provider = 'whatsapp';
-
-                                Get.off(const SignupScreen(), arguments: {
-                                  "userModel": userModel,
-                                  "type": "whatsapp",
-                                });
-                              } catch (e) {
-                                ShowToastDialog.closeLoader();
-                                ShowToastDialog.showToast(e.toString());
+                                return;
                               }
+
+                              userModel.countryCode = controller.countryCode.value;
+                              userModel.countryISOCode =
+                                  controller.countryISOCode.value;
+                              userModel.phoneNumber = controller.phoneNumber.value;
+                              userModel.provider = 'whatsapp';
+
+                              Get.off(const SignupScreen(), arguments: {
+                                "userModel": userModel,
+                                "type": "whatsapp",
+                              });
                             },
                           ),
                           const SizedBox(height: 40),

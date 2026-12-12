@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math' as maths;
 import 'dart:math';
 
-import 'package:cloud_firestore/cloud_firestore.dart' hide Constant;
+import 'package:customer/utils/timestamp.dart';
 import 'package:customer/app/gift_card/history_gift_card.dart';
 import 'package:customer/app/wallet_screen/wallet_screen.dart';
 import 'package:customer/constant/constant.dart';
@@ -69,7 +69,6 @@ class GiftCardController extends GetxController {
 
   @override
   void onInit() {
-    // TODO: implement onInit
     getGiftCard();
     super.onInit();
   }
@@ -154,10 +153,14 @@ class GiftCardController extends GetxController {
         }
       });
     }
-    await FireStoreUtils.placeGiftCardOrder(giftCardsOrderModel);
+    final success = await FireStoreUtils.placeGiftCardOrder(giftCardsOrderModel);
     ShowToastDialog.closeLoader();
-    Get.off(const HistoryGiftCard());
-    ShowToastDialog.showToast("Gift card Purchases successfully");
+    if (success) {
+      Get.off(const HistoryGiftCard());
+      ShowToastDialog.showToast("Gift card Purchases successfully");
+    } else {
+      ShowToastDialog.showToast("Failed to purchase gift card. Please try again.");
+    }
   }
 
   String generateGiftCode() {
@@ -358,7 +361,7 @@ class GiftCardController extends GetxController {
     }
   }
 
-  createStripeIntent({required String amount}) async {
+  Future<dynamic> createStripeIntent({required String amount}) async {
     try {
       Map<String, dynamic> body = {
         'amount': ((double.parse(amount) * 100).round()).toString(),
@@ -514,7 +517,7 @@ class GiftCardController extends GetxController {
 
   String? _ref;
 
-  setRef() {
+  void setRef() {
     maths.Random numRef = maths.Random();
     int year = DateTime.now().year;
     int refNumber = numRef.nextInt(20000);
@@ -580,7 +583,7 @@ class GiftCardController extends GetxController {
   }
 
   ///Paytm payment function
-  getPaytmCheckSum(context, {required double amount}) async {
+  Future<void> getPaytmCheckSum(context, {required double amount}) async {
     final String orderId = DateTime.now().millisecondsSinceEpoch.toString();
     String getChecksum = "${Constant.globalUrl}payments/getpaytmchecksum";
 
@@ -890,7 +893,7 @@ class GiftCardController extends GetxController {
     }
   }
 
-  static reset() {
+  static void reset() {
     accessToken = '';
     payToken = '';
     orderId = '';
@@ -980,17 +983,19 @@ class GiftCardController extends GetxController {
   Future<void> cashFreeMakePayment({required BuildContext context, required String amount, required String paymentDesc}) async {
     ShowToastDialog.showLoader("Please wait");
     final started = await CashfreeService().startCheckoutPayment(
-      cashfree: cashfreeModel.value,
-      userModel: userModel.value,
-      amount: double.parse(double.parse(amount).toStringAsFixed(2)),
-      paymentDesc: paymentDesc,
+      createPayload: {
+        'purpose': 'gift_card',
+        'giftCardId': selectedGiftCard.value.id ?? '',
+        'amount': double.parse(double.parse(amount).toStringAsFixed(2)),
+        if (messageController.value.text.isNotEmpty) 'message': messageController.value.text,
+      },
       onVerifying: () {
         ShowToastDialog.showLoader("Verifying payment...");
       },
       onSuccess: (orderId) {
         ShowToastDialog.closeLoader();
-        ShowToastDialog.showToast("Payment Successful!!");
-        placeOrder();
+        Get.off(const HistoryGiftCard());
+        ShowToastDialog.showToast("Gift card Purchases successfully");
       },
       onError: (message) {
         ShowToastDialog.closeLoader();

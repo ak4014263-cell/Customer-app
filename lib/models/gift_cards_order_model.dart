@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:customer/utils/timestamp.dart';
 
 class GiftCardsOrderModel {
   String? price;
@@ -20,17 +20,17 @@ class GiftCardsOrderModel {
 
   GiftCardsOrderModel.fromJson(Map<String, dynamic> json) {
     id = json['id'];
-    price = json['price'];
-    expireDate = json['expireDate'];
-    createdDate = json['createdDate'];
+    price = json['price']?.toString();
+    expireDate = Timestamp.parse(json['expireDate'] ?? json['expiresAt']);
+    createdDate = Timestamp.parse(json['createdDate'] ?? json['createdAt']);
     giftTitle = json['giftTitle'];
     message = json['message'];
-    giftId = json['giftId'];
-    giftCode = json['giftCode'];
-    giftPin = json['giftPin'];
-    redeem = json['redeem'];
+    giftId = json['giftId'] ?? json['giftCardId'];
+    giftCode = json['giftCode'] ?? json['code'];
+    giftPin = json['giftPin'] ?? json['pin'];
+    redeem = json['redeem'] ?? json['isRedeemed'];
     paymentType = json['paymentType'];
-    userid = json['userid'];
+    userid = json['userid'] ?? json['buyerId'];
   }
 
   Map<String, dynamic> toJson() {

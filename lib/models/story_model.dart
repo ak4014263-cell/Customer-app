@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:customer/utils/timestamp.dart';
 
 class StoryModel {
   String? videoThumbnail;
@@ -11,8 +11,8 @@ class StoryModel {
   StoryModel.fromJson(Map<String, dynamic> json) {
     videoThumbnail = json['videoThumbnail'] ?? '';
     videoUrl = json['videoUrl'] ?? [];
-    vendorID = json['vendorID'] ?? '';
-    createdAt = json['createdAt'] ?? Timestamp.now();
+    vendorID = json['vendorID'] ?? json['vendorId'] ?? '';
+    createdAt = Timestamp.parse(json['createdAt']) ?? Timestamp.now();
   }
 
   Map<String, dynamic> toJson() {

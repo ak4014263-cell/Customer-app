@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:customer/utils/timestamp.dart';
 
 class CouponModel {
   String? discountType;
@@ -18,12 +18,12 @@ class CouponModel {
     discountType = json['discountType'];
     id = json['id'];
     code = json['code'];
-    discount = json['discount'];
+    discount = json['discount']?.toString();
     image = json['image'];
-    expiresAt = json['expiresAt'];
+    expiresAt = Timestamp.parse(json['expiresAt']);
     description = json['description'];
     isPublic = json['isPublic'];
-    resturantId = json['resturant_id'];
+    resturantId = json['resturant_id'] ?? json['vendorId'];
     isEnabled = json['isEnabled'];
   }
 

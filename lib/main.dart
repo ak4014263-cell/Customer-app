@@ -8,47 +8,28 @@ import 'package:customer/models/language_model.dart';
 import 'package:customer/services/database_helper.dart';
 import 'package:customer/services/localization_service.dart';
 import 'package:customer/services/settings_api.dart';
+import 'package:customer/services/socket_service.dart';
 import 'package:customer/themes/safe_bottom_app_builder.dart';
 import 'package:customer/themes/styles.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
-import 'package:customer/utils/fire_store_utils.dart';
 import 'package:customer/utils/preferences.dart';
-import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Initialize Firebase app depending on environment
-  // Initialize the correct Firebase app
-  FirebaseApp firebaseApp = await Firebase.initializeApp(
+  try {
+    await dotenv.load(fileName: ".env");
+  } catch (e) {
+    debugPrint('dotenv load failed: $e');
+  }
+  // Initialize Firebase for FCM push notifications
+  await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-  if (currentEnv == FirebaseEnv.defaultDb) {
-    // Initialize FirestoreUtils with default DB
-    FireStoreUtils.instance.init(firebaseApp);
-  } else {
-    FireStoreUtils.instance.init(firebaseApp, databaseId: 'staging'); // pass databaseId if named DB
-  }
-
-  await FirebaseAppCheck.instance.activate(
-    webProvider: ReCaptchaV3Provider('recaptcha-v3-site-key'),
-    androidProvider: kDebugMode ? AndroidProvider.debug : AndroidProvider.playIntegrity,
-    appleProvider: kDebugMode ? AppleProvider.debug : AppleProvider.appAttest,
-  );
-
-  if (kDebugMode) {
-    try {
-      final debugToken = await FirebaseAppCheck.instance.getToken(true);
-      debugPrint('APP CHECK DEBUG TOKEN (add in Firebase Console > App Check > Manage debug tokens):');
-      debugPrint(debugToken ?? 'null');
-    } catch (e) {
-      debugPrint('App Check debug token error: $e');
-    }
-  }
 
   DatabaseHelper.instance;
   await Preferences.initPref();
@@ -110,6 +91,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // A backgrounded app's socket is usually dead; reconnect so order status updates keep flowing.
+      SocketService().ensureConnected();
+    }
     getCurrentAppTheme();
   }
 

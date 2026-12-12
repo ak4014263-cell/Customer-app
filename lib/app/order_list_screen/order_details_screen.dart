@@ -1,8 +1,6 @@
-import 'package:cloud_firestore/cloud_firestore.dart' hide Constant;
 import 'package:customer/app/chat_screens/chat_screen.dart';
 import 'package:customer/app/order_list_screen/live_tracking_screen.dart';
 import 'package:customer/app/rate_us_screen/rate_product_screen.dart';
-import 'package:customer/constant/collection_name.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/constant/send_notification.dart';
 import 'package:customer/constant/show_toast_dialog.dart';
@@ -11,7 +9,6 @@ import 'package:customer/models/cart_product_model.dart';
 import 'package:customer/models/order_model.dart';
 import 'package:customer/models/user_model.dart';
 import 'package:customer/models/vendor_model.dart';
-import 'package:customer/models/wallet_transaction_model.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/themes/responsive.dart';
@@ -23,10 +20,10 @@ import 'package:customer/widget/my_separator.dart';
 import 'package:flutter/material.dart';
 import 'package:customer/widget/translated_text.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:customer/utils/invoice_download.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:timelines_plus/timelines_plus.dart';
-import 'package:uuid/uuid.dart';
 
 class OrderDetailsScreen extends StatelessWidget {
   const OrderDetailsScreen({super.key});
@@ -83,6 +80,7 @@ class OrderDetailsScreen extends StatelessWidget {
                               RoundedButtonFill(
                                 title: Constant.statusDisplayLabel(
                                   status: controller.orderModel.value.status.toString(),
+                                  stage: controller.orderModel.value.stageLabel,
                                 ),
                                 color: Constant.statusColor(status: controller.orderModel.value.status.toString()),
                                 width: 32,
@@ -96,6 +94,23 @@ class OrderDetailsScreen extends StatelessWidget {
                           const SizedBox(
                             height: 14,
                           ),
+                          if (controller.orderModel.value.status != Constant.orderPlaced &&
+              controller.orderModel.value.status != Constant.orderRejected &&
+              controller.orderModel.value.status != Constant.orderCancelled)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: InkWell(
+                onTap: () => InvoiceDownload.share(controller.orderModel.value.id),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.download_rounded, size: 20, color: AppThemeData.primary300),
+                    const SizedBox(width: 6),
+                    Text('Download invoice', style: TextStyle(fontFamily: AppThemeData.semiBold, fontSize: 14, color: AppThemeData.primary300)),
+                  ],
+                ),
+              ),
+            ),
                           controller.orderModel.value.isPosOrder == true
                               ? Container(
                                   decoration: ShapeDecoration(
@@ -206,7 +221,7 @@ class OrderDetailsScreen extends StatelessWidget {
                                                   ShowToastDialog.closeLoader();
 
                                                   Get.to(const ChatScreen(), arguments: {
-                                                    "senderName": '${customer!.fullName()}',
+                                                    "senderName": customer!.fullName(),
                                                     "senderId": customer.id,
                                                     "senderProfileUrl": customer.profilePictureURL,
                                                     "receivedName": vendorModel!.title,
@@ -332,7 +347,7 @@ class OrderDetailsScreen extends StatelessWidget {
                                                                     ShowToastDialog.closeLoader();
 
                                                                     Get.to(const ChatScreen(), arguments: {
-                                                                      "senderName": '${customer!.fullName()}',
+                                                                      "senderName": customer!.fullName(),
                                                                       "senderId": customer.id,
                                                                       "senderProfileUrl": customer.profilePictureURL,
                                                                       "receivedName": vendorModel!.title,
@@ -539,7 +554,7 @@ class OrderDetailsScreen extends StatelessWidget {
                                                                               ShowToastDialog.closeLoader();
 
                                                                               Get.to(const ChatScreen(), arguments: {
-                                                                                "senderName": '${customer!.fullName()}',
+                                                                                "senderName": customer!.fullName(),
                                                                                 "senderId": customer.id,
                                                                                 "senderProfileUrl": customer.profilePictureURL,
                                                                                 "receivedName": driverUser!.fullName(),
@@ -808,7 +823,7 @@ class OrderDetailsScreen extends StatelessWidget {
                                                     ),
                                                     Text(
                                                       Constant.amountShow(
-                                                          amount: (double.parse(cartProductModel.extrasPrice.toString()) * double.parse(cartProductModel.quantity.toString())).toString()),
+                                                          amount: ((double.tryParse(cartProductModel.extrasPrice?.toString() ?? '') ?? 0.0) * (double.tryParse(cartProductModel.quantity?.toString() ?? '') ?? 0.0)).toString()),
                                                       textAlign: TextAlign.start,
                                                       style: TextStyle(
                                                         fontFamily: AppThemeData.semiBold,
@@ -1292,36 +1307,18 @@ class OrderDetailsScreen extends StatelessWidget {
                         height: 5,
                         onPress: () async {
                           ShowToastDialog.showLoader('Please wait...');
-                          controller.orderModel.value.status = Constant.orderCancelled;
-                          await FireStoreUtils.setOrder(controller.orderModel.value);
-                          UserModel? vendorUserModel = await FireStoreUtils.getUserProfile(controller.orderModel.value.vendor?.author ?? '');
-                          SendNotification.sendFcmMessage(Constant.customerCancelled, vendorUserModel?.fcmToken ?? '', {});
-                          if (controller.orderModel.value.paymentMethod!.toLowerCase() != 'cod') {
-                            final refundAmount = await FireStoreUtils.getCustomerDebitedAmountForOrder(
-                              orderId: controller.orderModel.value.id ?? '',
-                              userId: controller.orderModel.value.author?.id ?? '',
-                              fallbackAmount: controller.totalAmount.value,
-                            );
-                            if (refundAmount > 0) {
-                              WalletTransactionModel historyModel = WalletTransactionModel(
-                                  amount: refundAmount,
-                                  id: const Uuid().v4(),
-                                  orderId: controller.orderModel.value.id,
-                                  userId: controller.orderModel.value.author?.id,
-                                  date: Timestamp.now(),
-                                  isTopup: true,
-                                  paymentMethod: "Wallet",
-                                  paymentStatus: "success",
-                                  note: "Order Refund success",
-                                  transactionUser: "user");
-
-                              await FireStoreUtils.fireStore.collection(CollectionName.wallet).doc(historyModel.id).set(historyModel.toJson());
-                              await FireStoreUtils.updateUserWallet(amount: refundAmount.toString(), userId: controller.orderModel.value.author!.id.toString());
-                            }
+                          final success = await FireStoreUtils.cancelOrder(controller.orderModel.value.id ?? '');
+                          if (success) {
+                            controller.orderModel.value.status = Constant.orderCancelled;
+                            UserModel? vendorUserModel = await FireStoreUtils.getUserProfile(controller.orderModel.value.vendor?.author ?? '');
+                            SendNotification.sendFcmMessage(Constant.customerCancelled, vendorUserModel?.fcmToken ?? '', {});
+                            ShowToastDialog.closeLoader();
+                            ShowToastDialog.showToast("You have successfully canceled your order.");
+                            Get.back(result: true);
+                          } else {
+                            ShowToastDialog.closeLoader();
+                            ShowToastDialog.showToast("Failed to cancel order. Please try again.");
                           }
-                          ShowToastDialog.closeLoader();
-                          ShowToastDialog.showToast("You have successfully canceled your order.");
-                          Get.back(result: true);
                         },
                       ),
                     ))

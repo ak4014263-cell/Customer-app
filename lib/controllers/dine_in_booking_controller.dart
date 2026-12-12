@@ -12,7 +12,6 @@ class DineInBookingController extends GetxController {
 
   @override
   void onInit() {
-    // TODO: implement onInit
     getDineInBooking();
     super.onInit();
   }

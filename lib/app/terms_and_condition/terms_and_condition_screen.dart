@@ -1,7 +1,6 @@
 import 'package:customer/constant/constant.dart';
 import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
-import 'package:customer/utils/dynamic_traslator.dart';
 import 'package:customer/utils/translation_notifier.dart';
 import 'package:customer/widget/translated_text.dart';
 import 'package:flutter/material.dart';

@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:customer/firebase_options.dart';
+import 'package:customer/services/api_config.dart';
+import 'package:customer/services/api_service.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Feature flag — set false to force Firestore-only settings boot.
@@ -26,14 +26,7 @@ class SettingsApi {
   static Future<SettingsBundleResult?>? _prefetchFuture;
   static int? _appliedVersion;
 
-  static Uri _callableUri(String functionName) {
-    final projectId = DefaultFirebaseOptions.currentPlatform.projectId;
-    return Uri.parse(
-      'https://us-central1-$projectId.cloudfunctions.net/$functionName',
-    );
-  }
-
-  /// Kick CF early from main() so cold-start race often wins.
+  /// Kick backend settings prefetch early from main().
   static void prefetch() {
     if (!kUseSettingsCache) return;
     _prefetchFuture ??= fetchFromCloudFunction().then((bundle) async {
@@ -134,49 +127,36 @@ class SettingsApi {
     bool forceRefresh = false,
   }) async {
     try {
-      final response = await http
-          .post(
-            _callableUri('getSettingsBundle'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'data': {
-                'app': 'customer',
-                'forceRefresh': forceRefresh,
-              },
-            }),
-          )
+      final response = await ApiService()
+          .get(ApiConfig.settings, needsAuth: false)
           .timeout(kSettingsCfTimeout);
 
+      if (!ApiService().isSuccess(response)) return null;
+
       final decoded = jsonDecode(response.body);
-      if (decoded is! Map || decoded['error'] != null) return null;
-      if (response.statusCode != 200) return null;
+      if (decoded is! Map) return null;
 
-      final result = decoded['result'];
-      if (result is! Map || result['ok'] != true) return null;
-
-      final docsRaw = result['docs'];
+      final docsRaw = decoded['docs'] is Map ? decoded['docs'] as Map : decoded;
       final docs = <String, Map<String, dynamic>?>{};
-      if (docsRaw is Map) {
-        docsRaw.forEach((key, value) {
-          if (value is Map) {
-            docs[key.toString()] = Map<String, dynamic>.from(value);
-          } else {
-            docs[key.toString()] = null;
-          }
-        });
-      }
+      docsRaw.forEach((key, value) {
+        if (value is Map) {
+          docs[key.toString()] = Map<String, dynamic>.from(value);
+        } else {
+          docs[key.toString()] = null;
+        }
+      });
 
       return SettingsBundleResult(
         docs: docs,
-        version: result['version'] is int
-            ? result['version'] as int
-            : int.tryParse(result['version']?.toString() ?? '') ??
+        version: decoded['version'] is int
+            ? decoded['version'] as int
+            : int.tryParse(decoded['version']?.toString() ?? '') ??
                 DateTime.now().millisecondsSinceEpoch,
-        source: result['source']?.toString() ?? 'unknown',
+        source: 'backend',
       );
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('[SettingsApi] CF fetch failed: $e');
+        debugPrint('[SettingsApi] backend fetch failed: $e');
       }
       return null;
     }

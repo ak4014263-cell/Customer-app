@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:customer/utils/timestamp.dart';
 
 class InboxModel {
   String? senderId;
@@ -32,7 +32,7 @@ class InboxModel {
         orderId: parsedJson['orderId'],
         receiverId: parsedJson['receiverId'] ?? '',
         lastSenderId: parsedJson['lastSenderId'] ?? '',
-        createdAt: parsedJson['createdAt'] ?? Timestamp.now(),
+        createdAt: Timestamp.parse(parsedJson['createdAt'] ?? parsedJson['updatedAt']) ?? Timestamp.now(),
         chatType: parsedJson['chatType'] ?? '',
         lastMessageType: parsedJson['lastMessageType'],
         senderReceiverId: List<String>.from(parsedJson['sender_receiver_id'] ?? []),

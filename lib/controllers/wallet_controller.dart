@@ -3,7 +3,7 @@ import 'dart:developer';
 import 'dart:io';
 import 'dart:math' as maths;
 
-import 'package:cloud_firestore/cloud_firestore.dart' hide Constant;
+import 'package:customer/utils/timestamp.dart';
 import 'package:customer/app/wallet_screen/wallet_screen.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/constant/show_toast_dialog.dart';
@@ -198,6 +198,7 @@ class WalletController extends GetxController with WidgetsBindingObserver {
 
   Future<void> getWalletTransaction() async {
     if (Constant.userModel != null) {
+      userModel.value = Constant.userModel!;
       await FireStoreUtils.getWalletTransaction().then(
         (value) {
           if (value != null) {
@@ -229,17 +230,26 @@ class WalletController extends GetxController with WidgetsBindingObserver {
         note: "Wallet Top-up",
         paymentStatus: "success");
 
-    final isTransactionAdded = await FireStoreUtils.setWalletTransaction(transactionModel);
-    if (isTransactionAdded == true) {
-      await FireStoreUtils.updateUserWallet(
-        amount: topUpAmountController.value.text,
-        userId: FireStoreUtils.getCurrentUid(),
-      );
-      await FireStoreUtils.sendTopUpMail(amount: topUpAmountController.value.text, paymentMethod: selectedPaymentMethod.value, tractionId: transactionModel.id ?? '');
-      await getWalletTransaction();
+    try {
+      final isTransactionAdded = await FireStoreUtils.setWalletTransaction(transactionModel);
+      if (isTransactionAdded == true) {
+        await FireStoreUtils.updateUserWallet(
+          amount: topUpAmountController.value.text,
+          userId: FireStoreUtils.getCurrentUid(),
+        );
+        await FireStoreUtils.sendTopUpMail(amount: topUpAmountController.value.text, paymentMethod: selectedPaymentMethod.value, tractionId: transactionModel.id ?? '');
+        await getWalletTransaction();
+        ShowToastDialog.closeLoader();
+        Get.back();
+        ShowToastDialog.showToast("Amount Top-up successfully");
+      } else {
+        ShowToastDialog.closeLoader();
+        ShowToastDialog.showToast("Failed to top up wallet. Please try again.");
+      }
+    } catch (e) {
+      log("walletTopUp error: $e");
       ShowToastDialog.closeLoader();
-      Get.back();
-      ShowToastDialog.showToast("Amount Top-up successfully");
+      ShowToastDialog.showToast("Failed to top up wallet. Please try again.");
     }
   }
 
@@ -491,7 +501,7 @@ class WalletController extends GetxController with WidgetsBindingObserver {
 
   String? _ref;
 
-  setRef() {
+  void setRef() {
     maths.Random numRef = maths.Random();
     int year = DateTime.now().year;
     int refNumber = numRef.nextInt(20000);
@@ -828,7 +838,7 @@ class WalletController extends GetxController with WidgetsBindingObserver {
     }
   }
 
-  static reset() {
+  static void reset() {
     accessToken = '';
     payToken = '';
     orderId = '';
@@ -919,18 +929,18 @@ class WalletController extends GetxController with WidgetsBindingObserver {
   Future<void> cashFreeMakePayment({required BuildContext context, required String amount, required String paymentDesc}) async {
     ShowToastDialog.showLoader("Please wait");
     final started = await CashfreeService().startCheckoutPayment(
-      cashfree: cashfreeModel.value,
-      userModel: userModel.value,
-      amount: double.parse(double.parse(amount).toStringAsFixed(2)),
-      paymentDesc: paymentDesc,
+      createPayload: {
+        'purpose': 'wallet_topup',
+        'amount': double.parse(double.parse(amount).toStringAsFixed(2)),
+      },
       onVerifying: () {
         ShowToastDialog.showLoader("Verifying payment...");
       },
-      onSuccess: (orderId) {
+      onSuccess: (orderId) async {
+        await getWalletTransaction();
         ShowToastDialog.closeLoader();
-        ShowToastDialog.showToast("Payment Successful!!");
-        walletTopUp();
         Get.back();
+        ShowToastDialog.showToast("Amount Top-up successfully");
       },
       onError: (message) {
         ShowToastDialog.closeLoader();

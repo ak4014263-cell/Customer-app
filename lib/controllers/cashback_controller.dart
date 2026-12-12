@@ -8,7 +8,6 @@ class CashbackController extends GetxController {
 
   @override
   void onInit() {
-    // TODO: implement onInit
     getCashback();
     super.onInit();
   }

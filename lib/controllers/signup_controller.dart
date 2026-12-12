@@ -1,15 +1,17 @@
 import 'dart:io';
 
-import 'package:cloud_firestore/cloud_firestore.dart' hide Constant;
+import 'package:customer/utils/timestamp.dart';
 import 'package:customer/app/dash_board_screens/dash_board_screen.dart';
 import 'package:customer/app/location_permission_screen/location_permission_screen.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/constant/show_toast_dialog.dart';
 import 'package:customer/models/referral_model.dart';
 import 'package:customer/models/user_model.dart';
+import 'package:customer/services/api_config.dart';
+import 'package:customer/services/api_service.dart';
+import 'package:customer/services/auth_service_new.dart';
 import 'package:customer/utils/fire_store_utils.dart';
 import 'package:customer/utils/notification_service.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'package:get/get.dart';
@@ -34,12 +36,11 @@ class SignupController extends GetxController {
 
   @override
   void onInit() {
-    // TODO: implement onInit
     getArgument();
     super.onInit();
   }
 
-  getArgument() {
+  void getArgument() {
     dynamic argumentData = Get.arguments;
     if (argumentData != null) {
       type.value = argumentData['type'];
@@ -57,17 +58,29 @@ class SignupController extends GetxController {
   }
 
   Future<void> signUpWithEmailAndPassword() async {
-    if (referralCodeEditingController.value.text.toString().isNotEmpty) {
-      await FireStoreUtils.checkReferralCodeValidOrNot(referralCodeEditingController.value.text.toString()).then((value) async {
-        if (value == true) {
-          signUp();
-        } else {
-          ShowToastDialog.showToast("Referral code is Invalid");
-        }
-      });
+    final code = referralCodeEditingController.value.text.trim();
+    if (code.isNotEmpty) {
+      final isValid = await FireStoreUtils.checkReferralCodeValidOrNot(code);
+      if (isValid == true) {
+        await signUp();
+      } else {
+        ShowToastDialog.showToast("Referral code is Invalid");
+      }
     } else {
-      signUp();
+      await signUp();
     }
+  }
+
+  Future<void> _applyReferralIfAny() async {
+    final code = referralCodeEditingController.value.text.trim();
+    final referrer =
+        code.isNotEmpty ? await FireStoreUtils.getReferralUserByCode(code) : null;
+    final ownReferral = ReferralModel(
+      id: FireStoreUtils.getCurrentUid(),
+      referralBy: referrer?.id ?? "",
+      referralCode: Constant.getReferralCode(),
+    );
+    await FireStoreUtils.referralAdd(ownReferral);
   }
 
   Future<void> signUp() async {
@@ -88,18 +101,11 @@ class SignupController extends GetxController {
       userModel.value.createdAt = Timestamp.now();
       userModel.value.appIdentifier = Platform.isAndroid ? 'android' : 'ios';
 
-      await FireStoreUtils.getReferralUserByCode(referralCodeEditingController.value.text).then((value) async {
-        if (value != null) {
-          ReferralModel ownReferralModel = ReferralModel(id: FireStoreUtils.getCurrentUid(), referralBy: value.id, referralCode: Constant.getReferralCode());
-          await FireStoreUtils.referralAdd(ownReferralModel);
-        } else {
-          ReferralModel referralModel = ReferralModel(id: FireStoreUtils.getCurrentUid(), referralBy: "", referralCode: Constant.getReferralCode());
-          await FireStoreUtils.referralAdd(referralModel);
-        }
-      });
+      await _applyReferralIfAny();
 
       await FireStoreUtils.updateUser(userModel.value).then(
         (value) {
+          Constant.userModel = userModel.value;
           if (userModel.value.shippingAddress != null && userModel.value.shippingAddress!.isNotEmpty) {
             if (userModel.value.shippingAddress!.where((element) => element.isDefault == true).isNotEmpty) {
               Constant.selectedLocation = userModel.value.shippingAddress!.where((element) => element.isDefault == true).single;
@@ -113,62 +119,57 @@ class SignupController extends GetxController {
           ShowToastDialog.showToast("Account create successfully");
         },
       );
-    } else {
+    } else if (type.value == "whatsapp") {
       try {
-        final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: emailEditingController.value.text.trim().toLowerCase(),
-          password: passwordEditingController.value.text.trim(),
-        );
-        if (credential.user != null) {
-          userModel.value.id = credential.user!.uid;
-          userModel.value.firstName = firstNameEditingController.value.text.toString();
-          userModel.value.lastName = lastNameEditingController.value.text.toString();
-          userModel.value.email = emailEditingController.value.text.trim().toLowerCase();
-          userModel.value.phoneNumber = phoneNUmberEditingController.value.text.toString();
-          userModel.value.role = Constant.userRoleCustomer;
-          userModel.value.fcmToken = await NotificationService.getToken();
-          userModel.value.active = true;
-          userModel.value.countryCode = countryCodeEditingController.value.text;
-          userModel.value.countryISOCode = countryISOCodeEditingController.value.text;
-          userModel.value.createdAt = Timestamp.now();
-          userModel.value.appIdentifier = Platform.isAndroid ? 'android' : 'ios';
-          userModel.value.provider = type.value == "whatsapp" ? 'whatsapp' : 'email';
-
-          await FireStoreUtils.getReferralUserByCode(referralCodeEditingController.value.text).then((value) async {
-            if (value != null) {
-              ReferralModel ownReferralModel = ReferralModel(id: FireStoreUtils.getCurrentUid(), referralBy: value.id, referralCode: Constant.getReferralCode());
-              await FireStoreUtils.referralAdd(ownReferralModel);
-            } else {
-              ReferralModel referralModel = ReferralModel(id: FireStoreUtils.getCurrentUid(), referralBy: "", referralCode: Constant.getReferralCode());
-              await FireStoreUtils.referralAdd(referralModel);
-            }
-          });
-
-          await FireStoreUtils.updateUser(userModel.value).then(
-            (value) async {
-              if (userModel.value.shippingAddress != null && userModel.value.shippingAddress!.isNotEmpty) {
-                if (userModel.value.shippingAddress!.where((element) => element.isDefault == true).isNotEmpty) {
-                  Constant.selectedLocation = userModel.value.shippingAddress!.where((element) => element.isDefault == true).single;
-                } else {
-                  Constant.selectedLocation = userModel.value.shippingAddress!.first;
-                }
-                Get.offAll(const DashBoardScreen());
-              } else {
-                Get.offAll(const LocationPermissionScreen());
-              }
-            },
-          );
-        }
-      } on FirebaseAuthException catch (e) {
-        if (e.code == 'weak-password') {
-          ShowToastDialog.showToast("The password provided is too weak.");
-        } else if (e.code == 'email-already-in-use') {
-          ShowToastDialog.showToast("The account already exists for that email.");
-        } else if (e.code == 'invalid-email') {
-          ShowToastDialog.showToast("Enter email is Invalid");
+        final response = await ApiService().patch(ApiConfig.userMe, {
+          'firstName': firstNameEditingController.value.text.trim(),
+          'lastName': lastNameEditingController.value.text.trim(),
+          if (emailEditingController.value.text.trim().isNotEmpty)
+            'email': emailEditingController.value.text.trim().toLowerCase(),
+        });
+        if (ApiService().isSuccess(response)) {
+          final updated = UserModel.fromJson(ApiService().parseResponse(response));
+          Constant.userModel = updated;
+          await _applyReferralIfAny();
+          if (updated.shippingAddress != null && updated.shippingAddress!.isNotEmpty) {
+            Constant.selectedLocation = updated.shippingAddress!.firstWhere(
+              (e) => e.isDefault == true,
+              orElse: () => updated.shippingAddress!.first,
+            );
+            Get.offAll(const DashBoardScreen());
+          } else {
+            Get.offAll(const LocationPermissionScreen());
+          }
+          ShowToastDialog.showToast("Account create successfully");
+        } else {
+          ShowToastDialog.showToast(ApiService().getErrorMessage(response));
         }
       } catch (e) {
-        ShowToastDialog.showToast(e.toString());
+        ShowToastDialog.showToast(e.toString().replaceFirst('Exception: ', ''));
+      }
+    } else {
+      try {
+        final createdUser = await AuthServiceNew().registerWithEmail(
+          email: emailEditingController.value.text.trim().toLowerCase(),
+          password: passwordEditingController.value.text.trim(),
+          firstName: firstNameEditingController.value.text.trim(),
+          lastName: lastNameEditingController.value.text.trim(),
+          phoneNumber: phoneNUmberEditingController.value.text.trim(),
+        );
+        Constant.userModel = createdUser;
+        await _applyReferralIfAny();
+        if (createdUser.shippingAddress != null && createdUser.shippingAddress!.isNotEmpty) {
+          Constant.selectedLocation = createdUser.shippingAddress!.firstWhere(
+            (e) => e.isDefault == true,
+            orElse: () => createdUser.shippingAddress!.first,
+          );
+          Get.offAll(const DashBoardScreen());
+        } else {
+          Get.offAll(const LocationPermissionScreen());
+        }
+        ShowToastDialog.showToast("Account create successfully");
+      } catch (e) {
+        ShowToastDialog.showToast(e.toString().replaceFirst('Exception: ', ''));
       }
     }
 

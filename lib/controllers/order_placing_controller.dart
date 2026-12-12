@@ -9,7 +9,6 @@ class OrderPlacingController extends GetxController {
 
   @override
   void onInit() {
-    // TODO: implement onInit
     getArgument();
     startTimer();
     super.onInit();
@@ -17,7 +16,7 @@ class OrderPlacingController extends GetxController {
 
   Rx<OrderModel> orderModel = OrderModel().obs;
 
-  getArgument() async {
+  Future<void> getArgument() async {
     DatabaseHelper.instance.deleteAllCartProducts();
     dynamic argumentData = Get.arguments;
     if (argumentData != null) {

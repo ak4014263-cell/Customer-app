@@ -2,19 +2,15 @@ import 'dart:async';
 import 'dart:io';
 import 'package:customer/app/chat_screens/full_screen_image_viewer.dart';
 import 'package:customer/app/chat_screens/full_screen_video_viewer.dart';
-import 'package:customer/constant/collection_name.dart';
 import 'package:customer/constant/constant.dart';
 import 'package:customer/constant/show_toast_dialog.dart';
 import 'package:customer/controllers/chat_controller.dart';
 import 'package:customer/models/conversation_model.dart';
 import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
-import 'package:customer/utils/dynamic_traslator.dart';
 import 'package:customer/utils/fire_store_utils.dart';
 import 'package:customer/utils/network_image_widget.dart';
 import 'package:customer/utils/translation_notifier.dart';
-import 'package:customer/widget/firebase_pagination/src/firestore_pagination.dart';
-import 'package:customer/widget/firebase_pagination/src/models/view_type.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:customer/widget/translated_text.dart';
@@ -72,20 +68,21 @@ class ChatScreen extends StatelessWidget {
                     onTap: () {
                       FocusScope.of(context).unfocus();
                     },
-                    child: FirestorePagination(
-                      reverse: true,
-                      controller: controller.scrollController.value,
-                      physics: const BouncingScrollPhysics(),
-                      itemBuilder: (context, documentSnapshots, index) {
-                        ConversationModel inboxModel = ConversationModel.fromJson(documentSnapshots[index].data() as Map<String, dynamic>);
-                        return chatItemView(themeChange, context, inboxModel.senderId == FireStoreUtils.getCurrentUid(), inboxModel);
-                      },
-                      onEmpty: Constant.showEmptyView(message: "No Conversion found"),
-                      // orderBy is compulsory to enable pagination
-                      query: FireStoreUtils.fireStore.collection(CollectionName.chat).doc(controller.orderId.value).collection("thread").orderBy('createdAt', descending: true),
-                      isLive: true,
-                      viewType: ViewType.list,
-                    ),
+                    child: Obx(() {
+                      if (controller.messages.isEmpty) {
+                        return Constant.showEmptyView(message: "No Conversion found");
+                      }
+                      return ListView.builder(
+                        reverse: true,
+                        controller: controller.scrollController.value,
+                        physics: const BouncingScrollPhysics(),
+                        itemCount: controller.messages.length,
+                        itemBuilder: (context, index) {
+                          ConversationModel inboxModel = controller.messages[index];
+                          return chatItemView(themeChange, context, inboxModel.senderId == FireStoreUtils.getCurrentUid(), inboxModel);
+                        },
+                      );
+                    }),
                   ),
                 ),
                 Container(

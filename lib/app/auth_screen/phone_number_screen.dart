@@ -9,7 +9,6 @@ import 'package:customer/themes/round_button_border.dart';
 import 'package:customer/themes/round_button_fill.dart';
 import 'package:customer/themes/text_field_widget.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
-import 'package:customer/utils/dynamic_traslator.dart';
 import 'package:customer/utils/translation_notifier.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
