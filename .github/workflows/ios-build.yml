@@ -33,6 +33,7 @@ jobs:
         run: |
           flutter pub get
           cd ios
+          rm -f Podfile.lock
           pod install --repo-update
 
       - name: Build iOS (Signed IPA if secrets are set, otherwise unsigned IPA)
