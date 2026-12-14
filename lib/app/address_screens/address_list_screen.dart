@@ -6,6 +6,7 @@ import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/themes/round_button_fill.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
 import 'package:customer/utils/fire_store_utils.dart';
+import 'package:customer/utils/utils.dart';
 import 'package:customer/widget/osm_map/map_picker_page.dart';
 import 'package:customer/widget/place_picker/location_picker_screen.dart';
 import 'package:customer/widget/place_picker/selected_location_model.dart';
@@ -15,7 +16,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:geocoding/geocoding.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
@@ -55,8 +55,10 @@ class AddressListScreen extends StatelessWidget {
                       ShowToastDialog.showLoader("Please wait");
                       ShippingAddress addressModel = ShippingAddress();
                       try {
-                        await Geolocator.requestPermission();
-                        Position newLocalData = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+                        final newLocalData = await Utils.getCurrentLocation();
+                        if (newLocalData == null) {
+                          throw Exception('Location unavailable');
+                        }
 
                         await placemarkFromCoordinates(newLocalData.latitude, newLocalData.longitude).then((valuePlaceMaker) {
                           Placemark placeMark = valuePlaceMaker[0];

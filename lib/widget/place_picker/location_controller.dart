@@ -1,7 +1,7 @@
+import 'package:customer/utils/utils.dart';
 import 'package:customer/widget/place_picker/selected_location_model.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:flutter/material.dart';
 
@@ -34,9 +34,8 @@ class LocationController extends GetxController {
 
   Future<void> getCurrentLocation() async {
     try {
-      Position position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      );
+      final position = await Utils.getCurrentLocation();
+      if (position == null) return;
       selectedLocation.value = LatLng(position.latitude, position.longitude);
 
       if (mapController != null) {

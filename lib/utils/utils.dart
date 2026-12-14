@@ -1,7 +1,7 @@
 import 'package:customer/constant/constant.dart';
 import 'package:customer/constant/show_toast_dialog.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:location/location.dart';
+import 'package:location/location.dart' as loc;
 import 'package:map_launcher/map_launcher.dart';
 
 class Utils {
@@ -15,8 +15,10 @@ class Utils {
       // Location services are not enabled don't continue
       // accessing the position and request users of the
       // App to enable the location services.
-      await Location().requestService();
-      return null;
+      final enabled = await loc.Location().requestService();
+      if (!enabled) {
+        return null;
+      }
     }
     permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
@@ -36,9 +38,24 @@ class Utils {
       return Future.error('Location permissions are permanently denied, we cannot request permissions.');
     }
 
-    // When we reach here, permissions are granted and we can
-    // continue accessing the position of the device.
-    return await Geolocator.getCurrentPosition();
+    // Fast path: return a recent cached GPS fix immediately instead of
+    // blocking 15-30s indoors for a cold high-accuracy lock.
+    final lastKnown = await Geolocator.getLastKnownPosition();
+    if (lastKnown != null &&
+        DateTime.now().difference(lastKnown.timestamp).inMinutes < 5) {
+      return lastKnown;
+    }
+
+    try {
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 5),
+        ),
+      );
+    } catch (_) {
+      return lastKnown;
+    }
   }
 
   static Future<void> redirectMap({required String name, required double latitude, required double longLatitude}) async {

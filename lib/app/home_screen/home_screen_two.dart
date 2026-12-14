@@ -191,7 +191,6 @@ class HomeScreenTwo extends StatelessWidget {
                                                             ShippingAddress addressModel = ShippingAddress();
                                                             try {
                                                               await Geolocator.requestPermission();
-                                                              await Geolocator.getCurrentPosition();
                                                               ShowToastDialog.closeLoader();
                                                               if (Constant.selectedMapType == 'osm') {
                                                                 final result = await Get.to(() => MapPickerPage());

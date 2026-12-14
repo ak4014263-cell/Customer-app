@@ -8,6 +8,7 @@ import 'package:customer/themes/app_them_data.dart';
 import 'package:customer/themes/responsive.dart';
 import 'package:customer/themes/round_button_fill.dart';
 import 'package:customer/utils/dark_theme_provider.dart';
+import 'package:customer/utils/utils.dart';
 import 'package:customer/widget/osm_map/map_picker_page.dart';
 import 'package:customer/widget/place_picker/location_picker_screen.dart';
 import 'package:customer/widget/place_picker/selected_location_model.dart';
@@ -62,8 +63,10 @@ class LocationPermissionScreen extends StatelessWidget {
                           ShowToastDialog.showLoader("Please wait");
                           ShippingAddress addressModel = ShippingAddress();
                           try {
-                            await Geolocator.requestPermission();
-                            Position newLocalData = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
+                            final newLocalData = await Utils.getCurrentLocation();
+                            if (newLocalData == null) {
+                              throw Exception('Location unavailable');
+                            }
 
                             await placemarkFromCoordinates(newLocalData.latitude, newLocalData.longitude).then((valuePlaceMaker) {
                               Placemark placeMark = valuePlaceMaker[0];
@@ -122,7 +125,6 @@ class LocationPermissionScreen extends StatelessWidget {
                           ShippingAddress addressModel = ShippingAddress();
                           try {
                             await Geolocator.requestPermission();
-                            await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
                             ShowToastDialog.closeLoader();
                             if (Constant.selectedMapType == 'osm') {
                               final result = await Get.to(() => MapPickerPage());
