@@ -21,23 +21,27 @@ import 'package:provider/provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  
+  // Run initializations in parallel for faster startup
+  await Future.wait([
+    _loadEnv(),
+    Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform),
+    Preferences.initPref(),
+  ]);
+  
+  // Start non-blocking initializations
+  DatabaseHelper.instance;
+  SettingsApi.prefetch();
+  
+  runApp(const MyApp());
+}
+
+Future<void> _loadEnv() async {
   try {
     await dotenv.load(fileName: ".env");
   } catch (e) {
     debugPrint('dotenv load failed: $e');
   }
-  // Initialize Firebase for FCM push notifications
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-
-  DatabaseHelper.instance;
-  await Preferences.initPref();
-  SettingsApi.prefetch();
-  // _initLanguage();
-  runApp(
-    const MyApp(),
-  );
 }
 
 // Future<void> _initLanguage() async {
