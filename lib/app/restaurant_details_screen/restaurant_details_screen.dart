@@ -2259,8 +2259,12 @@ class ProductDetailsView extends StatelessWidget {
                                 isIncrement: true,
                                 quantity: controller.quantity.value);
                           } else {
-                            final matchedVariant = productModel.itemAttribute!.variants!
-                                .firstWhereOrNull((element) => element.variantSku == controller.selectedVariants.join('-'));
+                            final normalizedSku = controller.selectedVariants.map((s) => s.trim()).join('-');
+                            final variantsList = productModel.itemAttribute!.variants ?? [];
+                            final matchedVariant =
+                                variantsList.firstWhereOrNull((element) => (element.variantSku ?? '').trim() == normalizedSku) ??
+                                variantsList.firstWhereOrNull((element) => (element.variantSku ?? '').replaceAll(' ', '') == normalizedSku.replaceAll(' ', '')) ??
+                                variantsList.firstOrNull;
                             final String variantPrice = matchedVariant != null
                                 ? Constant.productCommissionPrice(controller.vendorModel.value, matchedVariant.variantPrice ?? '0')
                                 : "0";
