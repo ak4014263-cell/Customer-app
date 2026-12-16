@@ -42,8 +42,7 @@ class ViewAllCategoryScreen extends StatelessWidget {
                       padding: EdgeInsets.zero,
                       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, childAspectRatio: 3.5 / 6, crossAxisSpacing: 6),
                       itemCount: controller.vendorCategoryModel.length,
-                      physics: const NeverScrollableScrollPhysics(),
-                      shrinkWrap: true,
+                      physics: const AlwaysScrollableScrollPhysics(),
                       itemBuilder: (context, index) {
                         VendorCategoryModel vendorCategoryModel = controller.vendorCategoryModel[index];
                         return InkWell(

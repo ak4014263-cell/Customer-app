@@ -38,6 +38,7 @@ class RestaurantDetailsController extends GetxController {
   final RxInt scrollRequestTick = 0.obs;
   String scrollToProductId = '';
   String scrollToCategoryId = '';
+  RxString highlightedProductId = ''.obs;
 
   /// The navigation arguments already applied, so a rebuild never re-applies them.
   Object? handledFocusArgs;
@@ -125,14 +126,19 @@ class RestaurantDetailsController extends GetxController {
     final incomingProductId = argumentData['productId']?.toString() ?? '';
     final scrollProduct = argumentData['scrollToProductId']?.toString() ?? '';
     final scrollCategory = argumentData['categoryId']?.toString() ?? '';
+    
     handledFocusArgs = argumentData;
     focusedProductId.value = incomingProductId;
+    if (scrollProduct.isEmpty) {
+      highlightedProductId.value = '';
+    }
     if (incomingProductId.isEmpty) {
       searchEditingController.value.clear();
       isVag.value = false;
       isNonVag.value = false;
     }
     final sameVendor = vendorModel.value.id == incoming.id && _productsLoaded;
+    
     if (sameVendor && !force) {
       _applyFocusedProduct();
       if (incomingProductId.isEmpty && (scrollProduct.isNotEmpty || scrollCategory.isNotEmpty)) {
@@ -176,9 +182,31 @@ class RestaurantDetailsController extends GetxController {
       category = '__uncategorized__'; // how the menu groups dishes that have no section
     }
 
+    // Move the selected dish and its category to the top of the menu so it is immediately visible.
+    final catIdx = vendorCategoryList.indexWhere((c) => c.id == category);
+    if (catIdx > 0) {
+      final cat = vendorCategoryList.removeAt(catIdx);
+      vendorCategoryList.insert(0, cat);
+    }
+    if (productId.isNotEmpty) {
+      final prodIdx = productList.indexWhere((p) => p.id == productId);
+      if (prodIdx > 0) {
+        final prod = productList.removeAt(prodIdx);
+        productList.insert(0, prod);
+      }
+    }
+
+    highlightedProductId.value = productId;
     scrollToProductId = productId;
     scrollToCategoryId = category;
     scrollRequestTick.value++;
+    
+    // Auto-clear highlight after 3 seconds
+    Future.delayed(const Duration(seconds: 3), () {
+      if (highlightedProductId.value == productId) {
+        highlightedProductId.value = '';
+      }
+    });
   }
 
   /// Called by the menu once it has scrolled, so the request is not replayed later.

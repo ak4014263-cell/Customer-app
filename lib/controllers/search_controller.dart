@@ -217,6 +217,7 @@ class SearchScreenController extends GetxController {
     // Sort by relevance: exact matches first, then name matches, then description matches
     productSearchList.value = [...exactMatches, ...nameMatches, ...descMatches];
     _rebuildVendorResults();
+    productSearchList.refresh();
   }
 
   static void _sortOpenFirst(List<VendorModel> vendors) {
@@ -289,6 +290,7 @@ class SearchScreenController extends GetxController {
     if (!loadedAny) return;
     if (searchTextController.value.text.trim().toLowerCase() != queryAtStart) return;
     _rebuildVendorResults();
+    productSearchList.refresh();
   }
 
   Future<void> _searchFromBackend(String text) async {
@@ -318,6 +320,7 @@ class SearchScreenController extends GetxController {
               text.toLowerCase()) {
             _nameMatchedVendors = matchedVendors;
             _rebuildVendorResults();
+    productSearchList.refresh();
           }
         }
       }

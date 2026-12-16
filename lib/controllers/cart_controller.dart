@@ -110,6 +110,7 @@ class CartController extends GetxController {
   RxDouble packagingTaxAmount = 0.0.obs;
   RxDouble platformTaxAmount = 0.0.obs;
   RxDouble totalTaxAmount = 0.0.obs;
+  RxList<Map<String, dynamic>> serverTaxLines = <Map<String, dynamic>>[].obs;
 
   RxDouble totalAmount = 0.0.obs;
   Rx<CouponModel> selectedCouponModel = CouponModel().obs;
@@ -562,6 +563,34 @@ class CartController extends GetxController {
       specialDiscountAmount.value = Constant.roundAmount(n('specialDiscountAmount'));
       totalTaxAmount.value = Constant.roundAmount(n('taxAmount'));
       totalAmount.value = Constant.roundAmount(n('total'));
+
+      final rawLines = d['taxLines'];
+      if (rawLines is List) {
+        serverTaxLines.assignAll(
+          rawLines.whereType<Map>().map((e) => Map<String, dynamic>.from(e)),
+        );
+        double orderTax = 0.0;
+        double deliveryTax = 0.0;
+        double pkgTax = 0.0;
+        double platTax = 0.0;
+        for (final line in serverTaxLines) {
+          final scope = '${line['scope'] ?? 'food'}'.toLowerCase();
+          final amt = double.tryParse('${line['amount'] ?? 0}') ?? 0.0;
+          if (scope == 'delivery') {
+            deliveryTax += amt;
+          } else if (scope == 'packaging') {
+            pkgTax += amt;
+          } else if (scope == 'platform') {
+            platTax += amt;
+          } else {
+            orderTax += amt;
+          }
+        }
+        orderTaxAmount.value = Constant.roundAmount(orderTax);
+        driverDeliveryTaxAmount.value = Constant.roundAmount(deliveryTax);
+        packagingTaxAmount.value = Constant.roundAmount(pkgTax);
+        platformTaxAmount.value = Constant.roundAmount(platTax);
+      }
       print("CartController: using backend quote, total ${totalAmount.value}");
     } catch (e) {
       log('quote error (using local numbers): $e');

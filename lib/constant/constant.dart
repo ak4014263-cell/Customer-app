@@ -150,21 +150,41 @@ class Constant {
     }).join(', ');
   }
 
-  static String formatAddress({required SelectedLocationModel selectedLocation}) {
+  static String formatAddress(
+      {required SelectedLocationModel selectedLocation}) {
     List<String> parts = [];
 
-    if (selectedLocation.address!.name != null && selectedLocation.address!.name!.isNotEmpty) parts.add(selectedLocation.address!.name!);
-    if (selectedLocation.address!.subThoroughfare != null && selectedLocation.address!.subThoroughfare!.isNotEmpty) parts.add(selectedLocation.address!.subThoroughfare!);
-    if (selectedLocation.address!.thoroughfare != null && selectedLocation.address!.thoroughfare!.isNotEmpty) parts.add(selectedLocation.address!.thoroughfare!);
-    if (selectedLocation.address!.subLocality != null && selectedLocation.address!.subLocality!.isNotEmpty) parts.add(selectedLocation.address!.subLocality!);
-    if (selectedLocation.address!.locality != null && selectedLocation.address!.locality!.isNotEmpty) parts.add(selectedLocation.address!.locality!);
-    if (selectedLocation.address!.subAdministrativeArea != null && selectedLocation.address!.subAdministrativeArea!.isNotEmpty) {
+    if (selectedLocation.address!.name != null &&
+        selectedLocation.address!.name!.isNotEmpty)
+      parts.add(selectedLocation.address!.name!);
+    if (selectedLocation.address!.subThoroughfare != null &&
+        selectedLocation.address!.subThoroughfare!.isNotEmpty)
+      parts.add(selectedLocation.address!.subThoroughfare!);
+    if (selectedLocation.address!.thoroughfare != null &&
+        selectedLocation.address!.thoroughfare!.isNotEmpty)
+      parts.add(selectedLocation.address!.thoroughfare!);
+    if (selectedLocation.address!.subLocality != null &&
+        selectedLocation.address!.subLocality!.isNotEmpty)
+      parts.add(selectedLocation.address!.subLocality!);
+    if (selectedLocation.address!.locality != null &&
+        selectedLocation.address!.locality!.isNotEmpty)
+      parts.add(selectedLocation.address!.locality!);
+    if (selectedLocation.address!.subAdministrativeArea != null &&
+        selectedLocation.address!.subAdministrativeArea!.isNotEmpty) {
       parts.add(selectedLocation.address!.subAdministrativeArea!);
     }
-    if (selectedLocation.address!.administrativeArea != null && selectedLocation.address!.administrativeArea!.isNotEmpty) parts.add(selectedLocation.address!.administrativeArea!);
-    if (selectedLocation.address!.postalCode != null && selectedLocation.address!.postalCode!.isNotEmpty) parts.add(selectedLocation.address!.postalCode!);
-    if (selectedLocation.address!.country != null && selectedLocation.address!.country!.isNotEmpty) parts.add(selectedLocation.address!.country!);
-    if (selectedLocation.address!.isoCountryCode != null && selectedLocation.address!.isoCountryCode!.isNotEmpty) parts.add(selectedLocation.address!.isoCountryCode!);
+    if (selectedLocation.address!.administrativeArea != null &&
+        selectedLocation.address!.administrativeArea!.isNotEmpty)
+      parts.add(selectedLocation.address!.administrativeArea!);
+    if (selectedLocation.address!.postalCode != null &&
+        selectedLocation.address!.postalCode!.isNotEmpty)
+      parts.add(selectedLocation.address!.postalCode!);
+    if (selectedLocation.address!.country != null &&
+        selectedLocation.address!.country!.isNotEmpty)
+      parts.add(selectedLocation.address!.country!);
+    if (selectedLocation.address!.isoCountryCode != null &&
+        selectedLocation.address!.isoCountryCode!.isNotEmpty)
+      parts.add(selectedLocation.address!.isoCountryCode!);
 
     return parts.join(', ');
   }
@@ -191,22 +211,26 @@ class Constant {
     return match?.group(1);
   }
 
-  static void applyPincodeFromPlacemark(ShippingAddress address, Placemark placeMark) {
-    final pin = normalizePincode(placeMark.postalCode) ?? extractPincodeFromText(
-      "${placeMark.name}, ${placeMark.subLocality}, ${placeMark.locality}, ${placeMark.administrativeArea}, ${placeMark.postalCode}, ${placeMark.country}",
-    );
+  static void applyPincodeFromPlacemark(
+      ShippingAddress address, Placemark placeMark) {
+    final pin = normalizePincode(placeMark.postalCode) ??
+        extractPincodeFromText(
+          "${placeMark.name}, ${placeMark.subLocality}, ${placeMark.locality}, ${placeMark.administrativeArea}, ${placeMark.postalCode}, ${placeMark.country}",
+        );
     if (pin != null) {
       address.pincode = pin;
     }
   }
 
-  static void applyPincodeFromSelectedLocation(ShippingAddress address, SelectedLocationModel selected) {
+  static void applyPincodeFromSelectedLocation(
+      ShippingAddress address, SelectedLocationModel selected) {
     if (selected.address != null) {
       applyPincodeFromPlacemark(address, selected.address!);
     }
   }
 
-  static Future<void> fillPincodeFromCoordinates(ShippingAddress address, double latitude, double longitude) async {
+  static Future<void> fillPincodeFromCoordinates(
+      ShippingAddress address, double latitude, double longitude) async {
     try {
       final places = await placemarkFromCoordinates(latitude, longitude);
       if (places.isEmpty) return;
@@ -253,11 +277,16 @@ class Constant {
   }
 
   static String amountShow({required String? amount}) {
-    final value = (amount == null || amount == "null" || amount.isEmpty) ? 0.0 : double.tryParse(amount) ?? 0.0;
-    final formatted = roundAmount(value).toStringAsFixed(currencyModel?.decimalDigits ?? amountDecimalDigits);
+    final value = (amount == null || amount == "null" || amount.isEmpty)
+        ? 0.0
+        : double.tryParse(amount) ?? 0.0;
+    final formatted = roundAmount(value)
+        .toStringAsFixed(currencyModel?.decimalDigits ?? amountDecimalDigits);
     final symbol = currencyModel?.symbol ?? '₹';
 
-    return currencyModel?.symbolAtRight == true ? '$formatted $symbol' : '$symbol $formatted';
+    return currencyModel?.symbolAtRight == true
+        ? '$formatted $symbol'
+        : '$symbol $formatted';
   }
 
   static Color statusColor({required String? status}) {
@@ -290,7 +319,11 @@ class Constant {
 
   static String statusDisplayLabel({required String? status, String? stage}) {
     // While a driver has the order the backend sends a finer step (Order Ready, Driver at Restaurant ...).
-    if (stage != null && stage.isNotEmpty && (status == "Driver Accepted" || status == "Order Shipped" || status == "In Transit")) {
+    if (stage != null &&
+        stage.isNotEmpty &&
+        (status == "Driver Accepted" ||
+            status == "Order Shipped" ||
+            status == "In Transit")) {
       return stage;
     }
     if (status == noRiderAvailable) {
@@ -311,7 +344,9 @@ class Constant {
       if (taxModel.type == "fix") {
         taxAmount = double.parse(taxModel.tax.toString());
       } else {
-        taxAmount = (double.parse(amount.toString()) * double.parse(taxModel.tax!.toString())) / 100;
+        taxAmount = (double.parse(amount.toString()) *
+                double.parse(taxModel.tax!.toString())) /
+            100;
       }
     }
     return roundAmount(taxAmount);
@@ -328,8 +363,11 @@ class Constant {
   static double calculateDiscount({String? amount, CouponModel? offerModel}) {
     double taxAmount = 0.0;
     if (offerModel != null) {
-      if (offerModel.discountType == "Percentage" || offerModel.discountType == "percentage") {
-        taxAmount = (double.parse(amount.toString()) * double.parse(offerModel.discount.toString())) / 100;
+      if (offerModel.discountType == "Percentage" ||
+          offerModel.discountType == "percentage") {
+        taxAmount = (double.parse(amount.toString()) *
+                double.parse(offerModel.discount.toString())) /
+            100;
       } else {
         taxAmount = double.parse(offerModel.discount.toString());
       }
@@ -337,11 +375,15 @@ class Constant {
     return roundAmount(taxAmount);
   }
 
-  static String calculateReview({required String? reviewCount, required String? reviewSum}) {
-    if (0 == double.parse(reviewSum.toString()) && 0 == double.parse(reviewSum.toString())) {
+  static String calculateReview(
+      {required String? reviewCount, required String? reviewSum}) {
+    if (0 == double.parse(reviewSum.toString()) &&
+        0 == double.parse(reviewSum.toString())) {
       return "0";
     }
-    return (double.parse(reviewSum.toString()) / double.parse(reviewCount.toString())).toStringAsFixed(1);
+    return (double.parse(reviewSum.toString()) /
+            double.parse(reviewCount.toString()))
+        .toStringAsFixed(1);
   }
 
   static const userPlaceHolder = 'assets/images/user_placeholder.png';
@@ -364,7 +406,9 @@ class Constant {
 
   static Widget showEmptyView({required String message}) {
     return Center(
-      child: TranslatedText(message, style: const TextStyle(fontFamily: AppThemeData.medium, fontSize: 18)),
+      child: TranslatedText(message,
+          style:
+              const TextStyle(fontFamily: AppThemeData.medium, fontSize: 18)),
     );
   }
 
@@ -389,7 +433,8 @@ class Constant {
   }
 
   String? validateEmail(String? value) {
-    String pattern = r'^(([^<>()[\]\\.,;:\s@\"]+(\.[^<>()[\]\\.,;:\s@\"]+)*)|(\".+\"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$';
+    String pattern =
+        r'^(([^<>()[\]\\.,;:\s@\"]+(\.[^<>()[\]\\.,;:\s@\"]+)*)|(\".+\"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$';
     RegExp regExp = RegExp(pattern);
     if (value == null || value.isEmpty) {
       return "Email is Required";
@@ -400,13 +445,22 @@ class Constant {
     }
   }
 
-  static String getDistance({required String lat1, required String lng1, required String lat2, required String lng2}) {
-    return getDistanceKm(lat1: lat1, lng1: lng1, lat2: lat2, lng2: lng2).toStringAsFixed(2);
+  static String getDistance(
+      {required String lat1,
+      required String lng1,
+      required String lat2,
+      required String lng2}) {
+    return getDistanceKm(lat1: lat1, lng1: lng1, lat2: lat2, lng2: lng2)
+        .toStringAsFixed(2);
   }
 
   /// Full-precision distance in km (or miles). Prefer this for billing so short
   /// trips are not collapsed to 0.00 by [toStringAsFixed].
-  static double getDistanceKm({required String lat1, required String lng1, required String lat2, required String lng2}) {
+  static double getDistanceKm(
+      {required String lat1,
+      required String lng1,
+      required String lat2,
+      required String lng2}) {
     final double distanceInMeters = Geolocator.distanceBetween(
       double.parse(lat1),
       double.parse(lng1),
@@ -420,7 +474,8 @@ class Constant {
   }
 
   bool hasValidUrl(String? value) {
-    String pattern = r'(http|https)://[\w-]+(\.[\w-]+)+([\w.,@?^=%&amp;:/~+#-]*[\w@?^=%&amp;/~+#-])?';
+    String pattern =
+        r'(http|https)://[\w-]+(\.[\w-]+)+([\w.,@?^=%&amp;:/~+#-]*[\w@?^=%&amp;/~+#-])?';
     RegExp regExp = RegExp(pattern);
     if (value == null || value.isEmpty) {
       return false;
@@ -430,44 +485,45 @@ class Constant {
     return true;
   }
 
-  static Future<String> uploadUserImageToFireStorage(File image, String filePath, String fileName) async {
+  static Future<String> uploadUserImageToFireStorage(
+      File image, String filePath, String fileName) async {
     print("uploadUserImageToFireStorage: Starting upload...");
     print("  File path: ${image.path}");
     print("  Storage folder: $filePath");
     print("  File name: $fileName");
-    
+
     final token = Preferences.getString(Preferences.accessToken);
     if (token.isEmpty) {
       throw Exception('No access token available. Please login again.');
     }
-    
+
     final uploadUrl = '${ApiConfig.baseUrl}${ApiConfig.upload}';
     print("  Upload URL: $uploadUrl");
-    
+
     final request = http.MultipartRequest('POST', Uri.parse(uploadUrl));
     request.headers['Authorization'] = 'Bearer $token';
     request.fields['folder'] = filePath;
-    
+
     final mimeType = lookupMimeType(image.path) ?? 'image/jpeg';
     print("  MIME type: $mimeType");
-    
+
     request.files.add(await http.MultipartFile.fromPath(
       'file',
       image.path,
       filename: fileName,
       contentType: MediaType.parse(mimeType),
     ));
-    
+
     print("  Sending multipart request...");
     final streamedResponse = await request.send();
     final response = await http.Response.fromStream(streamedResponse);
-    
+
     print("  Response status: ${response.statusCode}");
     print("  Response body: ${response.body}");
-    
+
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final data = jsonDecode(response.body);
-      
+
       // Try different response formats
       if (data is Map && data['url'] != null) {
         final url = data['url'].toString();
@@ -479,11 +535,12 @@ class Constant {
         print("  Upload successful! URL: $url");
         return url;
       }
-      
+
       print("  Upload response doesn't contain expected URL format");
     }
-    
-    throw Exception('Failed to upload file (${response.statusCode}): ${response.body}');
+
+    throw Exception(
+        'Failed to upload file (${response.statusCode}): ${response.body}');
   }
 
   static Future<void> makePhoneCall(String phoneNumber) async {
@@ -510,9 +567,12 @@ class Constant {
 
   Future<Uint8List> getBytesFromAsset(String path, int width) async {
     ByteData data = await rootBundle.load(path);
-    ui.Codec codec = await ui.instantiateImageCodec(data.buffer.asUint8List(), targetWidth: width);
+    ui.Codec codec = await ui.instantiateImageCodec(data.buffer.asUint8List(),
+        targetWidth: width);
     ui.FrameInfo fi = await codec.getNextFrame();
-    return (await fi.image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+    return (await fi.image.toByteData(format: ui.ImageByteFormat.png))!
+        .buffer
+        .asUint8List();
   }
 
   static Future<TimeOfDay?> selectTime(context) async {
@@ -557,7 +617,9 @@ class Constant {
 
   static int calculateDifference(DateTime date) {
     DateTime now = DateTime.now();
-    return DateTime(date.year, date.month, date.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+    return DateTime(date.year, date.month, date.day)
+        .difference(DateTime(now.year, now.month, now.day))
+        .inDays;
   }
 
   static String timestampToDate(Timestamp timestamp) {
@@ -591,7 +653,10 @@ class Constant {
   }
 
   static DateTime stringToDate(String openDineTime) {
-    return DateFormat('HH:mm').parse(DateFormat('HH:mm').format(DateFormat("hh:mm a").parse((Intl.getCurrentLocale() == "en_US") ? openDineTime : openDineTime.toLowerCase())));
+    return DateFormat('HH:mm').parse(DateFormat('HH:mm').format(
+        DateFormat("hh:mm a").parse((Intl.getCurrentLocale() == "en_US")
+            ? openDineTime
+            : openDineTime.toLowerCase())));
   }
 
   static LanguageModel getLanguage() {
@@ -604,13 +669,15 @@ class Constant {
     return "#${(orderId).substring(orderId.length - 10)}";
   }
 
-  static Future<void> checkPermission({required BuildContext context, required Function() onTap}) async {
+  static Future<void> checkPermission(
+      {required BuildContext context, required Function() onTap}) async {
     LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
     if (permission == LocationPermission.denied) {
-      ShowToastDialog.showToast("You have to allow location permission to use your location");
+      ShowToastDialog.showToast(
+          "You have to allow location permission to use your location");
     } else if (permission == LocationPermission.deniedForever) {
       showDialog(
         context: context,
@@ -627,7 +694,10 @@ class Constant {
     int crossings = 0;
     for (int i = 0; i < polygon.length; i++) {
       int next = (i + 1) % polygon.length;
-      if (polygon[i].latitude <= point.latitude && polygon[next].latitude > point.latitude || polygon[i].latitude > point.latitude && polygon[next].latitude <= point.latitude) {
+      if (polygon[i].latitude <= point.latitude &&
+              polygon[next].latitude > point.latitude ||
+          polygon[i].latitude > point.latitude &&
+              polygon[next].latitude <= point.latitude) {
         double edgeLong = polygon[next].longitude - polygon[i].longitude;
         double edgeLat = polygon[next].latitude - polygon[i].latitude;
         double interpol = (point.latitude - polygon[i].latitude) / edgeLat;
@@ -640,7 +710,11 @@ class Constant {
   }
 
   /// Sends an e-mail through the server (the SMTP account saved in the admin panel). The password never reaches the app.
-  static Future<void> sendMail({String? subject, String? body, bool? isAdmin = false, List<dynamic>? recipients}) async {
+  static Future<void> sendMail(
+      {String? subject,
+      String? body,
+      bool? isAdmin = false,
+      List<dynamic>? recipients}) async {
     try {
       final api = ApiService();
       final response = await api.post('/mail/send', {
@@ -656,10 +730,13 @@ class Constant {
       print('Message not sent: $e');
     }
   }
-  static Uri createCoordinatesUrl(double latitude, double longitude, [String? label]) {
+
+  static Uri createCoordinatesUrl(double latitude, double longitude,
+      [String? label]) {
     Uri uri;
     if (kIsWeb) {
-      uri = Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': '$latitude,$longitude'});
+      uri = Uri.https('www.google.com', '/maps/search/',
+          {'api': '1', 'query': '$latitude,$longitude'});
     } else if (Platform.isAndroid) {
       var query = '$latitude,$longitude';
       if (label != null) query += '($label)';
@@ -669,7 +746,8 @@ class Constant {
       if (label != null) params['q'] = label;
       uri = Uri.https('maps.apple.com', '/', params);
     } else {
-      uri = Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': '$latitude,$longitude'});
+      uri = Uri.https('www.google.com', '/maps/search/',
+          {'api': '1', 'query': '$latitude,$longitude'});
     }
 
     return uri;
@@ -692,7 +770,9 @@ class Constant {
     double totalAmountData = 0.0;
 
     for (var element in orderModel.products!) {
-      final double price = (double.parse(element.discountPrice.toString()) > 0) ? double.parse(element.discountPrice.toString()) : double.parse(element.price.toString());
+      final double price = (double.parse(element.discountPrice.toString()) > 0)
+          ? double.parse(element.discountPrice.toString())
+          : double.parse(element.price.toString());
 
       final double qty = double.parse(element.quantity.toString());
       final double extras = double.parse(element.extrasPrice.toString());
@@ -702,13 +782,17 @@ class Constant {
     subTotal = Constant.roundAmount(subTotal);
 
     /// ---------------- DISCOUNTS ----------------
-    couponAmount = Constant.roundAmount(double.parse(orderModel.discount.toString()));
+    couponAmount =
+        Constant.roundAmount(double.parse(orderModel.discount.toString()));
 
-    if (orderModel.specialDiscount != null && orderModel.specialDiscount!['special_discount'] != null) {
-      specialDiscountAmount = Constant.roundAmount(double.parse(orderModel.specialDiscount!['special_discount'].toString()));
+    if (orderModel.specialDiscount != null &&
+        orderModel.specialDiscount!['special_discount'] != null) {
+      specialDiscountAmount = Constant.roundAmount(double.parse(
+          orderModel.specialDiscount!['special_discount'].toString()));
     }
 
-    final double totalDiscount = Constant.roundAmount(couponAmount + specialDiscountAmount);
+    final double totalDiscount =
+        Constant.roundAmount(couponAmount + specialDiscountAmount);
 
     /// ---------------- DISCOUNT RATIO ----------------
     double discountRatio = 0.0;
@@ -719,14 +803,18 @@ class Constant {
     /// ---------------- PRODUCT TAX (AFTER DISCOUNT) ----------------
     if (orderModel.taxScope == "product") {
       for (var element in orderModel.products!) {
-        final double price = (double.parse(element.discountPrice.toString()) > 0) ? double.parse(element.discountPrice.toString()) : double.parse(element.price.toString());
+        final double price =
+            (double.parse(element.discountPrice.toString()) > 0)
+                ? double.parse(element.discountPrice.toString())
+                : double.parse(element.price.toString());
 
         final double qty = double.parse(element.quantity.toString());
         final double extras = double.parse(element.extrasPrice.toString());
 
         final double itemAmount = (price * qty) + (extras * qty);
 
-        final double discountedItemAmount = itemAmount - (itemAmount * discountRatio);
+        final double discountedItemAmount =
+            itemAmount - (itemAmount * discountRatio);
 
         for (var taxElement in element.taxSetting!) {
           if (taxElement.type == "fix") {
@@ -756,16 +844,21 @@ class Constant {
     }
 
     /// ---------------- OTHER CHARGES ----------------
-    deliveryCharges = Constant.roundAmount(double.parse(orderModel.deliveryCharge.toString()));
+    deliveryCharges = Constant.roundAmount(
+        double.parse(orderModel.deliveryCharge.toString()));
 
-    deliveryTips = Constant.roundAmount(double.parse(orderModel.tipAmount.toString()));
+    deliveryTips =
+        Constant.roundAmount(double.parse(orderModel.tipAmount.toString()));
 
-    packagingCharge = Constant.roundAmount(double.parse(orderModel.vendor!.packagingCharge.toString()));
+    packagingCharge = Constant.roundAmount(
+        double.parse(orderModel.vendor!.packagingCharge.toString()));
 
-    platformFee = Constant.roundAmount(double.parse(orderModel.platformFee ?? '0.0'));
+    platformFee =
+        Constant.roundAmount(double.parse(orderModel.platformFee ?? '0.0'));
 
     /// ---------------- DELIVERY TAX ----------------
-    if (orderModel.takeAway != true && orderModel.vendor?.isSelfDelivery != true) {
+    if (orderModel.takeAway != true &&
+        orderModel.vendor?.isSelfDelivery != true) {
       for (var taxElement in orderModel.driverDeliveryTax ?? []) {
         driverDeliveryTaxAmount += Constant.calculateTax(
           amount: deliveryCharges.toString(),
@@ -800,14 +893,25 @@ class Constant {
     driverDeliveryTaxAmount = Constant.roundAmount(driverDeliveryTaxAmount);
     packagingTaxAmount = Constant.roundAmount(packagingTaxAmount);
     platformTaxAmount = Constant.roundAmount(platformTaxAmount);
-    totalTaxAmount = Constant.roundAmount(productTaxAmount + orderTaxAmount + driverDeliveryTaxAmount + packagingTaxAmount + platformTaxAmount);
+    totalTaxAmount = Constant.roundAmount(productTaxAmount +
+        orderTaxAmount +
+        driverDeliveryTaxAmount +
+        packagingTaxAmount +
+        platformTaxAmount);
 
     /// ---------------- FINAL TOTAL ----------------
     totalAmountData = Constant.roundAmount(
-      (subTotal - totalDiscount) + totalTaxAmount + (orderModel.isFreeDelivery == false ? deliveryCharges + deliveryTips : 0) + packagingCharge + platformFee,
+      (subTotal - totalDiscount) +
+          totalTaxAmount +
+          (orderModel.isFreeDelivery == false
+              ? deliveryCharges + deliveryTips
+              : 0) +
+          packagingCharge +
+          platformFee,
     );
 
-    EmailTemplateModel? emailTemplateModel = await FireStoreUtils.getEmailTemplates(newOrderPlacedd);
+    EmailTemplateModel? emailTemplateModel =
+        await FireStoreUtils.getEmailTemplates(newOrderPlacedd);
 
     if (emailTemplateModel != null) {
       String firstHTML = """
@@ -825,9 +929,11 @@ class Constant {
     """;
 
       String newString = emailTemplateModel.message.toString();
-      newString = newString.replaceAll("{username}", "${Constant.userModel!.firstName} ${Constant.userModel!.lastName}");
+      newString = newString.replaceAll("{username}",
+          "${Constant.userModel!.firstName} ${Constant.userModel!.lastName}");
       newString = newString.replaceAll("{orderid}", orderModel.id.toString());
-      newString = newString.replaceAll("{date}", DateFormat('yyyy-MM-dd').format(orderModel.createdAt!.toDate()));
+      newString = newString.replaceAll("{date}",
+          DateFormat('yyyy-MM-dd').format(orderModel.createdAt!.toDate()));
       newString = newString.replaceAll(
         "{address}",
         orderModel.address?.getFullAddress() ?? '',
@@ -841,19 +947,25 @@ class Constant {
       double specialDiscount = 0.0;
       double discount = 0.0;
 
-      String specialLabel = '(${orderModel.specialDiscount!['special_discount_label']}${orderModel.specialDiscount!['specialType'] == "amount" ? currencyModel!.symbol : "%"})';
+      String specialLabel =
+          '(${orderModel.specialDiscount!['special_discount_label']}${orderModel.specialDiscount!['specialType'] == "amount" ? currencyModel!.symbol : "%"})';
       List<String> htmlList = [];
 
       for (var element in orderModel.products!) {
-        if (element.extrasPrice != null && element.extrasPrice!.isNotEmpty && double.parse(element.extrasPrice!) != 0.0) {
-          total += double.parse(element.quantity.toString()) * double.parse(element.extrasPrice!);
+        if (element.extrasPrice != null &&
+            element.extrasPrice!.isNotEmpty &&
+            double.parse(element.extrasPrice!) != 0.0) {
+          total += double.parse(element.quantity.toString()) *
+              double.parse(element.extrasPrice!);
         }
-        total += double.parse(element.quantity.toString()) * double.parse(element.price.toString());
+        total += double.parse(element.quantity.toString()) *
+            double.parse(element.price.toString());
 
         List<dynamic>? addon = element.extras;
         String extrasDisVal = '';
         for (int i = 0; i < addon!.length; i++) {
-          extrasDisVal += '${addon[i].toString().replaceAll("\"", "")} ${(i == addon.length - 1) ? "" : ","}';
+          extrasDisVal +=
+              '${addon[i].toString().replaceAll("\"", "")} ${(i == addon.length - 1) ? "" : ","}';
         }
         String product = """
         <tr>
@@ -871,7 +983,8 @@ class Constant {
       }
 
       if (orderModel.specialDiscount!.isNotEmpty) {
-        specialDiscount = double.parse(orderModel.specialDiscount!['special_discount'].toString());
+        specialDiscount = double.parse(
+            orderModel.specialDiscount!['special_discount'].toString());
       }
 
       if (orderModel.couponId != null && orderModel.couponId!.isNotEmpty) {
@@ -889,12 +1002,14 @@ class Constant {
         }
       }
       if (orderModel.taxScope == "product") {
-        String taxHtml = """<br><span style="font-size: 1rem;">${'Tax on item total'}: ${amountShow(amount: productTaxAmount.toString())}</span>""";
+        String taxHtml =
+            """<br><span style="font-size: 1rem;">${'Tax on item total'}: ${amountShow(amount: productTaxAmount.toString())}</span>""";
         taxHtmlList.add(taxHtml);
       }
 
       if (orderModel.taxScope == "order") {
-        String taxHtml = """<br><span style="font-size: 1rem;">${'Tax on Order Total'}: ${amountShow(amount: orderTaxAmount.toString())}</span>""";
+        String taxHtml =
+            """<br><span style="font-size: 1rem;">${'Tax on Order Total'}: ${amountShow(amount: orderTaxAmount.toString())}</span>""";
         taxHtmlList.add(taxHtml);
       }
 
@@ -926,29 +1041,45 @@ class Constant {
           }
         }
       }
-      taxHtmlList.add("""<br><span style="font-size: 1rem;"> Total Tax: ${amountShow(amount: totalTaxAmount.toString())}</span>""");
+      taxHtmlList.add(
+          """<br><span style="font-size: 1rem;"> Total Tax: ${amountShow(amount: totalTaxAmount.toString())}</span>""");
 
-      newString = newString.replaceAll("{subtotal}", amountShow(amount: subTotal.toString()));
+      newString = newString.replaceAll(
+          "{subtotal}", amountShow(amount: subTotal.toString()));
       newString = newString.replaceAll("{coupon}", orderModel.couponId ?? '');
-      newString = newString.replaceAll("{discountamount}", amountShow(amount: orderModel.discount.toString()));
+      newString = newString.replaceAll("{discountamount}",
+          amountShow(amount: orderModel.discount.toString()));
       newString = newString.replaceAll("{specialcoupon}", specialLabel);
-      newString = newString.replaceAll("{specialdiscountamount}", amountShow(amount: specialDiscount.toString()));
-      newString = newString.replaceAll("{shippingcharge}", amountShow(amount: deliveryCharges.toString()));
-      newString = newString.replaceAll("{packagingcharge}", amountShow(amount: packagingCharge.toString()));
-      newString = newString.replaceAll("{platformcharge}", amountShow(amount: platformFee.toString()));
-      newString = newString.replaceAll("{tipamount}", amountShow(amount: deliveryTips.toString()));
-      newString = newString.replaceAll("{totalAmount}", amountShow(amount: totalAmountData.toString()));
+      newString = newString.replaceAll("{specialdiscountamount}",
+          amountShow(amount: specialDiscount.toString()));
+      newString = newString.replaceAll(
+          "{shippingcharge}", amountShow(amount: deliveryCharges.toString()));
+      newString = newString.replaceAll(
+          "{packagingcharge}", amountShow(amount: packagingCharge.toString()));
+      newString = newString.replaceAll(
+          "{platformcharge}", amountShow(amount: platformFee.toString()));
+      newString = newString.replaceAll(
+          "{tipamount}", amountShow(amount: deliveryTips.toString()));
+      newString = newString.replaceAll(
+          "{totalAmount}", amountShow(amount: totalAmountData.toString()));
 
       String tableHTML = htmlList.join();
       String lastHTML = "</tbody></table>";
-      newString = newString.replaceAll("{productdetails}", firstHTML + tableHTML + lastHTML);
+      newString = newString.replaceAll(
+          "{productdetails}", firstHTML + tableHTML + lastHTML);
       newString = newString.replaceAll("{taxdetails}", taxHtmlList.join());
-      newString = newString.replaceAll("{newwalletbalance}.", amountShow(amount: Constant.userModel!.walletAmount.toString()));
+      newString = newString.replaceAll("{newwalletbalance}.",
+          amountShow(amount: Constant.userModel!.walletAmount.toString()));
 
       String subjectNewString = emailTemplateModel.subject.toString();
-      subjectNewString = subjectNewString.replaceAll("{orderid}", orderModel.id.toString());
+      subjectNewString =
+          subjectNewString.replaceAll("{orderid}", orderModel.id.toString());
 
-      await sendMail(subject: subjectNewString, isAdmin: emailTemplateModel.isSendToAdmin, body: newString, recipients: [Constant.userModel!.email]);
+      await sendMail(
+          subject: subjectNewString,
+          isAdmin: emailTemplateModel.isSendToAdmin,
+          body: newString,
+          recipients: [Constant.userModel!.email]);
     }
   }
 
@@ -956,7 +1087,11 @@ class Constant {
     const R = 6371; // Earth's radius in km
     final dLat = _degToRad(lat2 - lat1);
     final dLon = _degToRad(lon2 - lon1);
-    final a = sin(dLat / 2) * sin(dLat / 2) + cos(_degToRad(lat1)) * cos(_degToRad(lat2)) * sin(dLon / 2) * sin(dLon / 2);
+    final a = sin(dLat / 2) * sin(dLat / 2) +
+        cos(_degToRad(lat1)) *
+            cos(_degToRad(lat2)) *
+            sin(dLon / 2) *
+            sin(dLon / 2);
     final c = 2 * atan2(sqrt(a), sqrt(1 - a));
     return R * c;
   }
@@ -980,17 +1115,24 @@ class Constant {
     if (vendorModel.reststatus == false) return false;
 
     final hours = vendorModel.workingHours ?? [];
-    if (hours.isEmpty) return true;
+    final hasAnySlot = hours.any((h) => (h.timeslot ?? []).isNotEmpty);
+    if (!hasAnySlot) return true;
 
     final now = DateTime.now();
-    final today = DateFormat('EEEE', 'en_US').format(now);
-    final todayHours = hours.where((h) => h.day.toString() == today);
+    final today = DateFormat('EEEE', 'en_US').format(now).toLowerCase();
+    final todayHours = hours.where((h) => (h.day ?? '').toLowerCase() == today);
     if (todayHours.isEmpty) return false;
 
     int toMinutes(String? hhmm) {
-      final parts = (hhmm ?? '').split(':');
-      final h = int.tryParse(parts.isNotEmpty ? parts[0].trim() : '') ?? 0;
-      final m = int.tryParse(parts.length > 1 ? parts[1].trim() : '') ?? 0;
+      final raw = (hhmm ?? '').trim().toUpperCase();
+      final isPm = raw.contains('PM');
+      final isAm = raw.contains('AM');
+      final cleaned = raw.replaceAll(RegExp(r'[^0-9:]'), '');
+      final parts = cleaned.split(':');
+      var h = int.tryParse(parts.isNotEmpty ? parts[0] : '') ?? 0;
+      final m = int.tryParse(parts.length > 1 ? parts[1] : '') ?? 0;
+      if (isPm && h < 12) h += 12;
+      if (isAm && h == 12) h = 0;
       return h * 60 + m;
     }
 
@@ -1000,7 +1142,9 @@ class Constant {
         final from = toMinutes(slot.from);
         final to = toMinutes(slot.to);
         // A slot that ends before it starts runs past midnight.
-        final open = to > from ? (nowMinutes >= from && nowMinutes < to) : (nowMinutes >= from || nowMinutes < to);
+        final open = to > from
+            ? (nowMinutes >= from && nowMinutes < to)
+            : (nowMinutes >= from || nowMinutes < to);
         if (open) return true;
       }
     }
@@ -1013,7 +1157,15 @@ class Constant {
   }
 
   static String getNextOpeningTime(VendorModel vendor, DateTime now) {
-    final daysOfWeek = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    final daysOfWeek = [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+      "Sunday"
+    ];
 
     String today = DateFormat('EEEE').format(now); // e.g. "Friday"
     int todayIndex = daysOfWeek.indexOf(today);
@@ -1029,14 +1181,19 @@ class Constant {
         orElse: () => WorkingHours(day: "", timeslot: []),
       );
 
-      if (daySchedule != null && daySchedule.day != null && daySchedule.day!.isNotEmpty && daySchedule.timeslot != null && daySchedule.timeslot!.isNotEmpty) {
+      if (daySchedule != null &&
+          daySchedule.day != null &&
+          daySchedule.day!.isNotEmpty &&
+          daySchedule.timeslot != null &&
+          daySchedule.timeslot!.isNotEmpty) {
         for (var slot in daySchedule.timeslot!) {
           if (slot.from == null || slot.to == null) continue;
 
           DateTime fromTime = DateFormat("HH:mm").parse(slot.from!);
 
           // Attach correct date (today + i days)
-          fromTime = DateTime(now.year, now.month, now.day + i, fromTime.hour, fromTime.minute);
+          fromTime = DateTime(
+              now.year, now.month, now.day + i, fromTime.hour, fromTime.minute);
 
           // ✅ Only care about NEXT future opening
           if (fromTime.isAfter(now)) {

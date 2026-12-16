@@ -880,9 +880,10 @@ class FireStoreUtils {
 
   static Future<List<VendorCategoryModel>> getHomeVendorCategory() async {
     final mem = await FirestoreReadCache.getHomeCategories();
-    if (mem != null) return mem;
+    if (mem != null && mem.isNotEmpty) return mem;
 
     final List<VendorCategoryModel> list = [];
+    final List<VendorCategoryModel> allPublished = [];
     try {
       final res = await ApiService().get('/catalog/vendor-categories', needsAuth: false);
       if (ApiService().isSuccess(res)) {
@@ -891,16 +892,25 @@ class FireStoreUtils {
         for (final item in items) {
           if (item is Map) {
             final map = Map<String, dynamic>.from(item);
-            if (map['publish'] != false && (map['showInHomepage'] == true || map['show_in_homepage'] == true)) {
-              list.add(VendorCategoryModel.fromJson(map));
+            if (map['publish'] != false) {
+              final model = VendorCategoryModel.fromJson(map);
+              allPublished.add(model);
+              if (map['showInHomepage'] == true || map['show_in_homepage'] == true) {
+                list.add(model);
+              }
             }
           }
+        }
+        if (list.isEmpty) {
+          list.addAll(allPublished);
         }
       }
     } catch (e) {
       log('getHomeVendorCategory error: $e');
     }
-    FirestoreReadCache.putHomeCategories(list);
+    if (list.isNotEmpty) {
+      FirestoreReadCache.putHomeCategories(list);
+    }
     return list;
   }
 

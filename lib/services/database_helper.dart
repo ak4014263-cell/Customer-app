@@ -3,6 +3,7 @@ import 'dart:developer';
 
 import 'package:customer/constant/constant.dart';
 import 'package:customer/models/cart_product_model.dart';
+import 'package:customer/utils/preferences.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -53,6 +54,8 @@ class DatabaseHelper {
     print('✅ Table cart_products created with PRIMARY KEY'); // Debugging
   }
 
+  static const String _cartOwnerKey = 'cart_owner_user_id';
+
   Future<void> insertCartProduct(CartProductModel product) async {
     try {
       log('📝 Inserting product to cart: ${product.name}');
@@ -78,6 +81,10 @@ class DatabaseHelper {
         data,
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
+      final uid = Preferences.getString(Preferences.userId);
+      if (uid.isNotEmpty) {
+        await Preferences.setString(_cartOwnerKey, uid);
+      }
       
       log('✅ Product added to cart successfully: ${product.id}');
     } catch (e) {
@@ -88,6 +95,14 @@ class DatabaseHelper {
 
   Future<List<CartProductModel>> fetchCartProducts() async {
     final db = await instance.database;
+    final ownerId = Preferences.getString(_cartOwnerKey);
+    final currentId = Preferences.getString(Preferences.userId);
+    if (ownerId.isNotEmpty && currentId.isNotEmpty && ownerId != currentId) {
+      cartItem.clear();
+      await db.delete('cart_products');
+      await Preferences.setString(_cartOwnerKey, currentId);
+      return [];
+    }
     final maps = await db.query('cart_products');
     return List.generate(maps.length, (i) {
       return CartProductModel.fromJson(maps[i]);
@@ -138,6 +153,7 @@ class DatabaseHelper {
     final db = await database;
     cartItem.clear();
     await db.delete('cart_products');
+    await Preferences.clearKeyData(_cartOwnerKey);
   }
 
   /// Clear database and force recreation (useful for fixing schema issues)

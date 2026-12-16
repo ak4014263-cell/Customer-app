@@ -298,9 +298,10 @@ class RestaurantDetailsScreen extends StatelessWidget {
                   ? Constant.loader()
                   : Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: SingleChildScrollView(
-                        physics: const NeverScrollableScrollPhysics(),
-                        child: Column(
+                      child: ListView(
+                        padding: EdgeInsets.zero,
+                        children: [
+                          Column(
                           mainAxisAlignment: MainAxisAlignment.start,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -692,6 +693,7 @@ class RestaurantDetailsScreen extends StatelessWidget {
                             ProductListView(controller: controller),
                           ],
                         ),
+                        ],
                       ),
                     ),
             ),
@@ -1064,7 +1066,7 @@ class _ProductListViewState extends State<ProductListView> {
     if (productId.isEmpty && categoryId.isEmpty) return;
 
     // The list may need a few frames to appear, so retry briefly.
-    for (var attempt = 0; attempt < 15; attempt++) {
+    for (var attempt = 0; attempt < 25; attempt++) {
       await Future.delayed(const Duration(milliseconds: 120));
       if (!mounted) return;
       // Only the copy the customer is looking at scrolls and consumes the request.
@@ -1072,6 +1074,7 @@ class _ProductListViewState extends State<ProductListView> {
 
       final productContext = _productKeys[productId]?.currentContext;
       final target = productContext ?? _categoryKeys[categoryId]?.currentContext;
+      
       if (target != null) {
         await Scrollable.ensureVisible(
           target,
@@ -1153,9 +1156,18 @@ class _ProductListViewState extends State<ProductListView> {
                       price = Constant.productCommissionPrice(controller.vendorModel.value, productModel.price.toString());
                       disPrice = (double.tryParse(productModel.disPrice?.toString() ?? '') ?? 0.0) <= 0 ? "0" : Constant.productCommissionPrice(controller.vendorModel.value, productModel.disPrice.toString());
                     }
-                    return Padding(
+                    final isHighlighted = controller.highlightedProductId.value.isNotEmpty && controller.highlightedProductId.value == productModel.id;
+                    return Container(
                       key: (productModel.id ?? '').isEmpty ? null : _productKey(productModel.id!),
-                      padding: const EdgeInsets.only(bottom: 20),
+                      margin: const EdgeInsets.only(bottom: 20),
+                      padding: isHighlighted ? const EdgeInsets.all(8) : EdgeInsets.zero,
+                      decoration: isHighlighted
+                          ? BoxDecoration(
+                              color: AppThemeData.primary300.withOpacity(0.08),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: AppThemeData.primary300, width: 1.5),
+                            )
+                          : null,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.start,
                         crossAxisAlignment: CrossAxisAlignment.start,

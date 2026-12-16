@@ -729,6 +729,51 @@ class SearchScreen extends StatelessWidget {
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
+                                    Builder(
+                                      builder: (_) {
+                                        final vendorName = controller
+                                            .findVendor(productModel.vendorID)
+                                            ?.title
+                                            ?.trim();
+                                        if (vendorName == null ||
+                                            vendorName.isEmpty) {
+                                          return const SizedBox.shrink();
+                                        }
+                                        return Padding(
+                                          padding: const EdgeInsets.only(
+                                              top: 2, bottom: 4),
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                Icons.storefront_outlined,
+                                                size: 13,
+                                                color: themeChange.getThem()
+                                                    ? AppThemeData.grey400
+                                                    : AppThemeData.grey600,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Expanded(
+                                                child: Text(
+                                                  vendorName,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: themeChange.getThem()
+                                                        ? AppThemeData.grey400
+                                                        : AppThemeData.grey600,
+                                                    fontFamily:
+                                                        AppThemeData.medium,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                    ),
                                     double.parse(disPrice) <= 0
                                         ? Text(
                                             Constant.amountShow(amount: price),

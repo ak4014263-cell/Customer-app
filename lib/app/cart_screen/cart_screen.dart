@@ -1496,78 +1496,100 @@ class CartScreen extends StatelessWidget {
                   const SizedBox(height: 5),
                   sectionDivider(isDark),
                   const SizedBox(height: 5),
-                  Constant.taxScope == 'product'
-                      ? amountRow(
-                          title: "Tax on item total",
-                          amount: Constant.amountShow(
-                            amount: controller.productTaxAmount.value.toString(),
+                  if (controller.serverTaxLines.isNotEmpty) ...[
+                    ...controller.serverTaxLines.map((line) {
+                      final title = '${line['title'] ?? 'Tax'}';
+                      final type = '${line['type'] ?? 'percentage'}'.toLowerCase();
+                      final rate = '${line['tax'] ?? '0'}';
+                      final rateLabel = type == 'fix' ? Constant.amountShow(amount: rate) : '$rate%';
+                      final scope = '${line['scope'] ?? 'food'}'.toLowerCase();
+                      final scopeLabel = scope == 'delivery'
+                          ? 'on Delivery Fee'
+                          : scope == 'packaging'
+                              ? 'on Packaging Fee'
+                              : scope == 'platform'
+                                  ? 'on Platform Fee'
+                                  : 'on Order Total';
+                      return amountRow(
+                        title: "$title ($rateLabel) $scopeLabel",
+                        amount: Constant.amountShow(amount: '${line['amount'] ?? 0}'),
+                        isDark: isDark,
+                      );
+                    }),
+                  ] else ...[
+                    Constant.taxScope == 'product'
+                        ? amountRow(
+                            title: "Tax on item total",
+                            amount: Constant.amountShow(
+                              amount: controller.productTaxAmount.value.toString(),
+                            ),
+                            isDark: isDark,
+                          )
+                        : amountRow(
+                            title: "Tax on Order Total",
+                            amount: Constant.amountShow(
+                              amount: controller.orderTaxAmount.value.toString(),
+                            ),
+                            isDark: isDark,
                           ),
-                          isDark: isDark,
-                        )
-                      : amountRow(
-                          title: "Tax on Order Total",
-                          amount: Constant.amountShow(
-                            amount: controller.orderTaxAmount.value.toString(),
-                          ),
-                          isDark: isDark,
-                        ),
-                  if (controller.selectedFoodType.value != 'TakeAway' && controller.vendorModel.value.isSelfDelivery != true) sectionDivider(isDark),
-                  if (controller.selectedFoodType.value != 'TakeAway' && controller.vendorModel.value.isSelfDelivery != true)
+                    if (controller.selectedFoodType.value != 'TakeAway' && controller.vendorModel.value.isSelfDelivery != true) sectionDivider(isDark),
+                    if (controller.selectedFoodType.value != 'TakeAway' && controller.vendorModel.value.isSelfDelivery != true)
+                      ListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: Constant.driverDeliveryTaxList!.length,
+                        itemBuilder: (context, index) {
+                          return amountRow(
+                            title: "${Constant.driverDeliveryTaxList?[index].title} ${'Tax on Delivery Fee'}",
+                            amount: Constant.amountShow(
+                                amount: Constant.calculateTax(
+                              taxModel: Constant.driverDeliveryTaxList![index],
+                              amount: (controller.deliveryCharges.value).toString(),
+                            ).toString()),
+                            isDark: isDark,
+                          );
+                        },
+                      ),
+                    sectionDivider(isDark),
                     ListView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
-                      itemCount: Constant.driverDeliveryTaxList!.length,
+                      itemCount: Constant.packagingTaxList!.length,
                       itemBuilder: (context, index) {
                         return amountRow(
-                          title: "${Constant.driverDeliveryTaxList?[index].title} ${'Tax on Delivery Fee'}",
-                          amount: Constant.amountShow(
-                              amount: Constant.calculateTax(
-                            taxModel: Constant.driverDeliveryTaxList![index],
-                            amount: (controller.deliveryCharges.value).toString(),
-                          ).toString()),
+                          title: "${Constant.packagingTaxList![index].title} ${'Tax on Packaging Fee'}",
+                          amount: controller.packagingCharge.value == 0.0
+                              ? Constant.amountShow(amount: '0')
+                              : Constant.amountShow(
+                                  amount: Constant.calculateTax(
+                                  taxModel: Constant.packagingTaxList![index],
+                                  amount: controller.packagingCharge.value.toString(),
+                                ).toString()),
                           isDark: isDark,
                         );
                       },
                     ),
+                    if (Constant.packagingTaxList!.isNotEmpty) sectionDivider(isDark),
+                    ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: Constant.platformTaxList!.length,
+                      itemBuilder: (context, index) {
+                        return amountRow(
+                          title: "${Constant.platformTaxList![index].title} ${'Tax on Platform Fee'}",
+                          amount: controller.platformFee.value == 0.0
+                              ? Constant.amountShow(amount: '0')
+                              : Constant.amountShow(
+                                  amount: Constant.calculateTax(
+                                  taxModel: Constant.platformTaxList![index],
+                                  amount: controller.platformFee.value.toString(),
+                                ).toString()),
+                          isDark: isDark,
+                        );
+                      },
+                    ),
+                  ],
                   sectionDivider(isDark),
-                  ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: Constant.packagingTaxList!.length,
-                    itemBuilder: (context, index) {
-                      return amountRow(
-                        title: "${Constant.packagingTaxList![index].title} ${'Tax on Packaging Fee'}",
-                        amount: controller.packagingCharge.value == 0.0
-                            ? Constant.amountShow(amount: '0')
-                            : Constant.amountShow(
-                                amount: Constant.calculateTax(
-                                taxModel: Constant.packagingTaxList![index],
-                                amount: controller.packagingCharge.value.toString(),
-                              ).toString()),
-                        isDark: isDark,
-                      );
-                    },
-                  ),
-                  if (Constant.packagingTaxList!.isNotEmpty) sectionDivider(isDark),
-                  ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: Constant.platformTaxList!.length,
-                    itemBuilder: (context, index) {
-                      return amountRow(
-                        title: "${Constant.platformTaxList![index].title} ${'Tax on Platform Fee'}",
-                        amount: controller.platformFee.value == 0.0
-                            ? Constant.amountShow(amount: '0')
-                            : Constant.amountShow(
-                                amount: Constant.calculateTax(
-                                taxModel: Constant.platformTaxList![index],
-                                amount: controller.platformFee.value.toString(),
-                              ).toString()),
-                        isDark: isDark,
-                      );
-                    },
-                  ),
-                  if (Constant.platformTaxList!.isNotEmpty) sectionDivider(isDark),
                   amountRow(
                     title: "Total Tax Amount",
                     amount: Constant.amountShow(amount: controller.totalTaxAmount.value.toString()),

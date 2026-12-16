@@ -1,6 +1,8 @@
+import 'package:customer/constant/constant.dart';
 import 'package:customer/models/user_model.dart';
 import 'package:customer/services/api_config.dart';
 import 'package:customer/services/api_service.dart';
+import 'package:customer/services/database_helper.dart';
 import 'package:customer/services/socket_service.dart';
 import 'package:customer/utils/preferences.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -257,6 +259,8 @@ class AuthServiceNew {
       // Clear local data
       await _api.clearSession();
       await Preferences.clearKeyData(Preferences.userId);
+      await DatabaseHelper.instance.deleteAllCartProducts();
+      Constant.userModel = null;
       
       // Disconnect socket
       _socket.disconnect();
