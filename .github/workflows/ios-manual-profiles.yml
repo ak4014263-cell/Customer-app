@@ -186,7 +186,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: tangzo-customer-ios-v1.11.1-build37
+          name: tangzo-customer-ios-v1.11.2-build38
           path: ios/build/ipa/*.ipa
           retention-days: 30
       
