@@ -332,10 +332,10 @@ class Constant {
     return status ?? "";
   }
 
-  /// Adds automatic 3% platform markup on food item price.
+  /// Returns the exact menu item price matching Restaurant app & backend pricing.
   static String productCommissionPrice(VendorModel vendorModel, String price) {
     final basePrice = double.tryParse(price) ?? 0.0;
-    return (basePrice + (basePrice * 3 / 100)).toString();
+    return basePrice.toString();
   }
 
   static double calculateTax({String? amount, TaxModel? taxModel}) {

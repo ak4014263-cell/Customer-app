@@ -555,6 +555,9 @@ class CartController extends GetxController {
       double n(String k) => double.tryParse('${d[k] ?? ''}') ?? 0.0;
       if (d['total'] == null) return;
 
+      if (d['subTotal'] != null) {
+        subTotal.value = Constant.roundAmount(n('subTotal'));
+      }
       deliveryCharges.value = Constant.roundAmount(n('deliveryCharge'));
       isEnableFreeDeliveryByAdmin.value = d['isFreeDelivery'] == true;
       packagingCharge.value = Constant.roundAmount(n('packagingCharge'));
