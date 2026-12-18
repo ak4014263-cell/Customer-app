@@ -55,9 +55,21 @@ class HomeController extends GetxController {
   Set<String> _lastExtrasVendorIds = {};
   bool _bootStarted = false;
 
+  void _onAdsFeatureChanged() {
+    if (Constant.isEnableAdsFeature) {
+      if (allNearestRestaurant.isNotEmpty) {
+        _fetchAds(allNearestRestaurant.toList());
+      }
+    } else {
+      advertisementList.clear();
+    }
+    update();
+  }
+
   @override
   void onInit() {
     super.onInit();
+    Constant.adsFeatureNotifier.addListener(_onAdsFeatureChanged);
     if (!_bootStarted) {
       _bootStarted = true;
       getData();
@@ -290,6 +302,7 @@ class HomeController extends GetxController {
   @override
   void onClose() {
     // Keep permanent controller alive across tabs — only cancel when truly disposed.
+    Constant.adsFeatureNotifier.removeListener(_onAdsFeatureChanged);
     _geoDebounce?.cancel();
     _cartSubscription?.cancel();
     _restaurantSubscription?.cancel();

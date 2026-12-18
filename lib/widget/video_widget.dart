@@ -105,10 +105,13 @@ class VideoAdvWidgetState extends State<VideoAdvWidget> {
             widget.url,
           );
 
-    _initializeVideoPlayerFuture = _controller.initialize();
-    _controller.play();
-    _controller.setLooping(true);
-    _controller.setVolume(0);
+    _initializeVideoPlayerFuture = _controller.initialize().then((_) {
+      if (mounted) {
+        _controller.setLooping(true);
+        _controller.setVolume(0);
+        _controller.play();
+      }
+    });
   }
 
   @override
@@ -125,6 +128,16 @@ class VideoAdvWidgetState extends State<VideoAdvWidget> {
       child: FutureBuilder(
         future: _initializeVideoPlayerFuture,
         builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return ClipRRect(
+              borderRadius: const BorderRadius.only(topLeft: Radius.circular(12), topRight: Radius.circular(12)),
+              child: Container(
+                color: Colors.black12,
+                alignment: Alignment.center,
+                child: const Icon(Icons.play_circle_outline, size: 36, color: Colors.black45),
+              ),
+            );
+          }
           if (snapshot.connectionState == ConnectionState.done) {
             return ClipRRect(
               borderRadius: BorderRadius.only(topLeft: Radius.circular(12), topRight: Radius.circular(12)),

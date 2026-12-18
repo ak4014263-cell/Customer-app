@@ -261,7 +261,13 @@ class Constant {
   static String? we = "google";
 
   static bool? isEnabledForCustomer = true;
-  static bool isEnableAdsFeature = true;
+  static final ValueNotifier<bool> adsFeatureNotifier = ValueNotifier<bool>(true);
+  static bool get isEnableAdsFeature => adsFeatureNotifier.value;
+  static set isEnableAdsFeature(bool value) {
+    if (adsFeatureNotifier.value != value) {
+      adsFeatureNotifier.value = value;
+    }
+  }
   static bool isSelfDeliveryFeature = false;
 
   static FreeDeliveryByAdminModel? freeDeliveryByAdminModel;

@@ -33,8 +33,20 @@ class ApiService {
 
   static const Duration _timeout = Duration(seconds: 30);
 
-  // Refresh access token
-  Future<String?> _refreshAccessToken() async {
+  Future<String?>? _refreshInFlight;
+
+  // Refresh access token (single-flight so concurrent 401s share one request)
+  Future<String?> _refreshAccessToken() {
+    final existing = _refreshInFlight;
+    if (existing != null) return existing;
+    final future = _doRefreshAccessToken();
+    _refreshInFlight = future.whenComplete(() {
+      _refreshInFlight = null;
+    });
+    return _refreshInFlight!;
+  }
+
+  Future<String?> _doRefreshAccessToken() async {
     final refreshToken = await _getRefreshToken();
     if (refreshToken == null) return null;
 
@@ -51,6 +63,9 @@ class ApiService {
         final data = jsonDecode(response.body);
         await _saveTokens(data['accessToken'], data['refreshToken']);
         return data['accessToken'];
+      }
+      if (response.statusCode == 401) {
+        await _clearTokens();
       }
     } catch (e) {
       print('Token refresh failed: $e');

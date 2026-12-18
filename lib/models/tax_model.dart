@@ -18,13 +18,13 @@ class TaxModel {
   });
 
   TaxModel.fromJson(Map<String, dynamic> json) {
-    country = json['country'];
-    enable = json['enable'].toString().toLowerCase() == 'true' ? true : false;
-    tax = json['tax'];
-    id = json['id'];
-    type = json['type'];
-    title = json['title'];
-    scope = json['scope'];
+    country = json['country']?.toString();
+    enable = (json['enable'] ?? json['enabled']).toString().toLowerCase() == 'true';
+    tax = json['tax']?.toString();
+    id = json['id']?.toString();
+    type = json['type']?.toString();
+    title = json['title']?.toString();
+    scope = json['scope']?.toString();
   }
 
   Map<String, dynamic> toJson() {
