@@ -936,7 +936,7 @@ class WalletController extends GetxController with WidgetsBindingObserver {
       onVerifying: () {
         ShowToastDialog.showLoader("Verifying payment...");
       },
-      onSuccess: (orderId) async {
+      onSuccess: (orderId, _) async {
         await getWalletTransaction();
         ShowToastDialog.closeLoader();
         Get.back();

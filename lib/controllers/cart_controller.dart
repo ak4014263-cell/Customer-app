@@ -1798,25 +1798,37 @@ class CartController extends GetxController {
     final orderModel = await _buildAndValidateOrderModel();
     if (orderModel == null) return;
 
-    final created = await FireStoreUtils.setOrder(orderModel);
-    if (created != true || (orderModel.id ?? '').isEmpty) {
-      ShowToastDialog.closeLoader();
-      ShowToastDialog.showToast(FireStoreUtils.lastOrderError ?? "We couldn't place your order. Please try again.");
-      return;
-    }
+    // Order is created ONLY on the server after Cashfree confirms PAID.
+    final cartPayload = orderModel.toJson();
 
     final started = await CashfreeService().startCheckoutPayment(
       createPayload: {
-        'purpose': 'order',
-        'orderId': orderModel.id!,
+        'purpose': 'order_checkout',
+        'cart': cartPayload,
       },
       onVerifying: () {
         ShowToastDialog.showLoader("Verifying payment...");
       },
-      onSuccess: (orderId) async {
-        verifiedCashfreeOrderId = orderId;
+      onSuccess: (gatewayOrderId, verifyResult) async {
+        if (verifyResult['walletRefunded'] == true) {
+          verifiedCashfreeOrderId = null;
+          ShowToastDialog.closeLoader();
+          ShowToastDialog.showToast(
+            verifyResult['message']?.toString() ?? "Order could not be placed after payment. Amount refunded to your Tangzo wallet.",
+          );
+          return;
+        }
+        final createdOrderId = (verifyResult['orderId'] ?? (verifyResult['order'] is Map ? verifyResult['order']['id'] : null))?.toString();
+        if (createdOrderId == null || createdOrderId.isEmpty) {
+          verifiedCashfreeOrderId = null;
+          ShowToastDialog.closeLoader();
+          ShowToastDialog.showToast("Payment succeeded, please check your Orders tab shortly.");
+          return;
+        }
+        verifiedCashfreeOrderId = gatewayOrderId;
+        orderModel.id = createdOrderId;
         orderModel.paymentStatus = "PAID";
-        orderModel.paymentTransactionId = orderId;
+        orderModel.paymentTransactionId = gatewayOrderId;
         Constant.sendOrderEmail(orderModel: orderModel);
         ShowToastDialog.closeLoader();
         ShowToastDialog.showToast("Payment Successful!!");

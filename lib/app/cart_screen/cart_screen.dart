@@ -1301,7 +1301,7 @@ class CartScreen extends StatelessWidget {
                                                                                                       ? cardDecoration(controller, PaymentGateway.razorpay, themeChange, "assets/images/phonepe.png")
                                                                                                       : controller.selectedPaymentMethod.value == PaymentGateway.cashfree.name
                                                                                                           ? cardDecoration(
-                                                                                                              controller, PaymentGateway.razorpay, themeChange, "assets/images/cashfree.png")
+                                                                                                              controller, PaymentGateway.cashfree, themeChange, "assets/images/cashfree.png")
                                                                                                           : controller.selectedPaymentMethod.value == PaymentGateway.instamojo.name
                                                                                                               ? cardDecoration(
                                                                                                                   controller, PaymentGateway.razorpay, themeChange, "assets/images/instamojo.png")

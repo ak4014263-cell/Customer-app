@@ -12,10 +12,12 @@ import 'package:flutter_cashfree_pg_sdk/utils/cfexceptions.dart';
 
 class CashfreeService {
   final CFPaymentGatewayService _gateway = CFPaymentGatewayService();
+  String? lastErrorMessage;
 
   Future<Map<String, dynamic>?> createOrder({
     required Map<String, dynamic> createPayload,
   }) async {
+    lastErrorMessage = null;
     try {
       final response = await ApiService().post(ApiConfig.paymentCreate, createPayload);
       if (ApiService().isSuccess(response)) {
@@ -27,21 +29,23 @@ class CashfreeService {
         };
       }
       final msg = ApiService().getErrorMessage(response);
+      lastErrorMessage = msg;
       log("Cashfree backend createOrder error: $msg");
       return null;
     } catch (e) {
+      lastErrorMessage = "Unable to connect to payment server. Please try again.";
       log("Cashfree createOrder error: $e");
       return null;
     }
   }
 
   /// Confirms money actually captured via backend /payments/cashfree/verify.
-  /// Returns true only when backend reports status == PAID.
-  Future<bool> verifyOrderPaid({
+  /// Returns the verify response map when PAID/REFUNDED, or null if not confirmed.
+  Future<Map<String, dynamic>?> verifyOrderPaid({
     required String orderId,
-    int maxAttempts = 6,
+    int maxAttempts = 10,
   }) async {
-    if (orderId.trim().isEmpty) return false;
+    if (orderId.trim().isEmpty) return null;
 
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
       try {
@@ -53,12 +57,12 @@ class CashfreeService {
           final data = ApiService().parseResponse(response);
           final status = (data["status"] ?? "").toString().toUpperCase();
           log("Cashfree verify attempt ${attempt + 1}: order=$orderId status=$status");
-          if (status == "PAID") return true;
+          if (status == "PAID" || status == "REFUNDED") return Map<String, dynamic>.from(data);
           if (status == "EXPIRED" ||
               status == "TERMINATED" ||
               status == "CANCELLED" ||
               status == "FAILED") {
-            return false;
+            return null;
           }
         } else {
           log("Cashfree verify HTTP ${response.statusCode}: ${response.body}");
@@ -66,15 +70,15 @@ class CashfreeService {
       } catch (e) {
         log("Cashfree verifyOrderPaid error: $e");
       }
-      await Future<void>.delayed(const Duration(seconds: 1));
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
     }
-    return false;
+    return null;
   }
 
   /// Opens Cashfree Web Checkout via backend session creation and verification.
   Future<bool> startCheckoutPayment({
     required Map<String, dynamic> createPayload,
-    required void Function(String orderId) onSuccess,
+    required void Function(String orderId, Map<String, dynamic> result) onSuccess,
     required void Function(String message) onError,
     void Function()? onVerifying,
   }) async {
@@ -84,7 +88,7 @@ class CashfreeService {
       if (order == null ||
           (order["order_id"]?.toString() ?? "").isEmpty ||
           (order["payment_session_id"]?.toString() ?? "").isEmpty) {
-        onError("Unable to create Cashfree order. Please try again.");
+        onError(lastErrorMessage?.isNotEmpty == true ? lastErrorMessage! : "Unable to create Cashfree order. Please try again.");
         return false;
       }
 
@@ -96,9 +100,9 @@ class CashfreeService {
         (String orderId) {
           Future<void>(() async {
             onVerifying?.call();
-            final paid = await verifyOrderPaid(orderId: orderId);
-            if (paid) {
-              onSuccess(orderId);
+            final verifyResult = await verifyOrderPaid(orderId: orderId);
+            if (verifyResult != null) {
+              onSuccess(orderId, verifyResult);
             } else {
               onError(
                 "Payment not confirmed by Cashfree. If money was deducted it will reflect after bank confirmation — please do not retry immediately.",

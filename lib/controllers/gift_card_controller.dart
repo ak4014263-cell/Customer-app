@@ -992,7 +992,7 @@ class GiftCardController extends GetxController {
       onVerifying: () {
         ShowToastDialog.showLoader("Verifying payment...");
       },
-      onSuccess: (orderId) {
+      onSuccess: (orderId, _) {
         ShowToastDialog.closeLoader();
         Get.off(const HistoryGiftCard());
         ShowToastDialog.showToast("Gift card Purchases successfully");
