@@ -118,79 +118,84 @@ class LocationPermissionScreen extends StatelessWidget {
                     ),
                     isRight: false,
                     onPress: () async {
-                      Constant.checkPermission(
-                        context: context,
-                        onTap: () async {
-                          ShowToastDialog.showLoader("Please wait");
-                          ShippingAddress addressModel = ShippingAddress();
-                          try {
-                            await Geolocator.requestPermission();
-                            ShowToastDialog.closeLoader();
-                            if (Constant.selectedMapType == 'osm') {
-                              final result = await Get.to(() => MapPickerPage());
-                              if (result != null) {
-                                final firstPlace = result;
-                                final lat = firstPlace.coordinates.latitude;
-                                final lng = firstPlace.coordinates.longitude;
-                                final address = firstPlace.address;
+                      ShowToastDialog.showLoader("Please wait");
+                      ShippingAddress addressModel = ShippingAddress();
+                      try {
+                        LocationPermission permission = await Geolocator.checkPermission();
+                        if (permission == LocationPermission.denied) {
+                          permission = await Geolocator.requestPermission();
+                        }
+                        ShowToastDialog.closeLoader();
+                        if (Constant.selectedMapType == 'osm') {
+                          final result = await Get.to(() => MapPickerPage());
+                          if (result != null) {
+                            final firstPlace = result;
+                            final lat = firstPlace.coordinates.latitude;
+                            final lng = firstPlace.coordinates.longitude;
+                            final address = firstPlace.address;
 
-                                addressModel.addressAs = "Home";
-                                addressModel.locality = address.toString();
-                                addressModel.location = UserLocation(latitude: lat, longitude: lng);
-                                await Constant.fillPincodeFromCoordinates(addressModel, lat, lng);
-                                addressModel.pincode ??= Constant.extractPincodeFromText(address.toString());
-                                Constant.selectedLocation = addressModel;
-
-                                Get.offAll(const DashBoardScreen());
-                              }
-                            } else {
-                              Get.to(LocationPickerScreen())!.then((value) async {
-                                if (value != null) {
-                                  SelectedLocationModel selectedLocationModel = value;
-
-                                  ShippingAddress addressModel = ShippingAddress();
-                                  addressModel.addressAs = "Home";
-                                  addressModel.locality = Constant.formatAddress(selectedLocation: selectedLocationModel);
-                                  addressModel.location = UserLocation(latitude: selectedLocationModel.latLng!.latitude, longitude: selectedLocationModel.latLng!.longitude);
-                                  Constant.applyPincodeFromSelectedLocation(addressModel, selectedLocationModel);
-                                  if (!Constant.isValidIndianPincode(addressModel.pincode)) {
-                                    await Constant.fillPincodeFromCoordinates(
-                                      addressModel,
-                                      selectedLocationModel.latLng!.latitude,
-                                      selectedLocationModel.latLng!.longitude,
-                                    );
-                                  }
-                                  Constant.selectedLocation = addressModel;
-
-                                  Get.offAll(const DashBoardScreen());
-                                }
-                              });
-                            }
-                          } catch (e) {
-                            await placemarkFromCoordinates(19.228825, 72.854118).then((valuePlaceMaker) {
-                              Placemark placeMark = valuePlaceMaker[0];
-                              addressModel.addressAs = "Home";
-                              addressModel.location = UserLocation(latitude: 19.228825, longitude: 72.854118);
-                              String currentLocation =
-                                  "${placeMark.name}, ${placeMark.subLocality}, ${placeMark.locality}, ${placeMark.administrativeArea}, ${placeMark.postalCode}, ${placeMark.country}";
-                              addressModel.locality = currentLocation;
-                              Constant.applyPincodeFromPlacemark(addressModel, placeMark);
-                            });
-
+                            addressModel.addressAs = "Home";
+                            addressModel.locality = address.toString();
+                            addressModel.location = UserLocation(latitude: lat, longitude: lng);
+                            await Constant.fillPincodeFromCoordinates(addressModel, lat, lng);
+                            addressModel.pincode ??= Constant.extractPincodeFromText(address.toString());
                             Constant.selectedLocation = addressModel;
-                            ShowToastDialog.closeLoader();
 
                             Get.offAll(const DashBoardScreen());
                           }
-                        },
-                      );
+                        } else {
+                          Get.to(LocationPickerScreen())!.then((value) async {
+                            if (value != null) {
+                              SelectedLocationModel selectedLocationModel = value;
+
+                              ShippingAddress addressModel = ShippingAddress();
+                              addressModel.addressAs = "Home";
+                              addressModel.locality = Constant.formatAddress(selectedLocation: selectedLocationModel);
+                              addressModel.location = UserLocation(latitude: selectedLocationModel.latLng!.latitude, longitude: selectedLocationModel.latLng!.longitude);
+                              Constant.applyPincodeFromSelectedLocation(addressModel, selectedLocationModel);
+                              if (!Constant.isValidIndianPincode(addressModel.pincode)) {
+                                await Constant.fillPincodeFromCoordinates(
+                                  addressModel,
+                                  selectedLocationModel.latLng!.latitude,
+                                  selectedLocationModel.latLng!.longitude,
+                                );
+                              }
+                              Constant.selectedLocation = addressModel;
+
+                              Get.offAll(const DashBoardScreen());
+                            }
+                          });
+                        }
+                      } catch (e) {
+                        ShowToastDialog.closeLoader();
+                        addressModel.addressAs = "Home";
+                        addressModel.location = UserLocation(latitude: 28.581554, longitude: 77.4387189);
+                        addressModel.locality = "Greater Noida West, Uttar Pradesh 201318, India";
+                        addressModel.pincode = "201318";
+                        Constant.selectedLocation = addressModel;
+                        Get.offAll(const DashBoardScreen());
+                      }
                     },
                   ),
                   const SizedBox(
                     height: 10,
                   ),
                   Constant.userModel == null
-                      ? const SizedBox()
+                      ? RoundedButtonFill(
+                          title: "Continue with Greater Noida",
+                          color: themeChange.getThem() ? AppThemeData.grey800 : AppThemeData.grey200,
+                          textColor: themeChange.getThem() ? AppThemeData.grey50 : AppThemeData.grey900,
+                          isRight: false,
+                          onPress: () {
+                            ShippingAddress addressModel = ShippingAddress();
+                            addressModel.addressAs = "Home";
+                            addressModel.location = UserLocation(latitude: 28.581554, longitude: 77.4387189);
+                            addressModel.locality = "Greater Noida West, Uttar Pradesh 201318, India";
+                            addressModel.pincode = "201318";
+                            Constant.selectedLocation = addressModel;
+                            Get.offAll(const DashBoardScreen());
+                          },
+                        )
                       : RoundedButtonFill(
                           title: "Enter Manually location",
                           color: AppThemeData.primary300,
