@@ -110,7 +110,7 @@ class Constant {
   static String localisationType = "Deepl"; // AI/ML or Deepl
   static String apiKeyOfDeepl = ""; // AI/ML or Deepl
 
-  static const int amountDecimalDigits = 3;
+  static const int amountDecimalDigits = 2;
 
   static CurrencyModel inrCurrency = CurrencyModel(
     id: "",
