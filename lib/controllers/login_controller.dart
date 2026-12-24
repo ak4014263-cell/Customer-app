@@ -194,7 +194,9 @@ class LoginController extends GetxController {
       final missingPhone =
           userModel.phoneNumber == null || userModel.phoneNumber!.trim().isEmpty;
 
-      if (isNewUser || missingPhone) {
+      // Per Apple App Store Guideline 4 (Sign in with Apple), never force users
+      // to re-enter their name/email on a signup screen after Apple Sign-In.
+      if (provider != 'apple' && (isNewUser || missingPhone)) {
         Get.off(const SignupScreen(), arguments: {
           "userModel": userModel,
           "type": provider,
