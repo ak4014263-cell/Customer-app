@@ -81,14 +81,19 @@ class LiveTrackingScreen extends StatelessWidget {
                                     controller.mapController = mapController;
                                   },
                                   initialCameraPosition: CameraPosition(
-                                    zoom: 16,
+                                    zoom: 15,
                                     target: LatLng(
-                                        controller.driverUserModel.value.location?.latitude != null
-                                            ? controller.driverUserModel.value.location?.latitude ?? 45.521563
-                                            : 45.521563,
-                                        controller.driverUserModel.value.location?.longitude != null
-                                            ? controller.driverUserModel.value.location?.longitude ?? 45.521563
-                                            : 45.521563),
+                                      controller.driverUserModel.value.location?.latitude ??
+                                          controller.orderModel.value.shiprocket?.rider?.lat ??
+                                          controller.orderModel.value.vendor?.latitude ??
+                                          controller.orderModel.value.address?.location?.latitude ??
+                                          28.581554,
+                                      controller.driverUserModel.value.location?.longitude ??
+                                          controller.orderModel.value.shiprocket?.rider?.lng ??
+                                          controller.orderModel.value.vendor?.longitude ??
+                                          controller.orderModel.value.address?.location?.longitude ??
+                                          77.438719,
+                                    ),
                                   ),
                                 ),
                               ),

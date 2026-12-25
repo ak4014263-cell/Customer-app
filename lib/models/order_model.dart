@@ -251,7 +251,8 @@ class OrderModel {
     isPosOrder = json['isPosOrder'] ?? false;
     deliveryPartner = json['deliveryPartner']?.toString();
     stageLabel = json['stageLabel']?.toString();
-    shiprocket = json['shiprocket'] != null ? ShiprocketInfo.fromJson(Map<String, dynamic>.from(json['shiprocket'] as Map)) : null;
+    final rawShiprocket = json['shiprocket'] ?? json['partnerData'];
+    shiprocket = rawShiprocket is Map ? ShiprocketInfo.fromJson(Map<String, dynamic>.from(rawShiprocket)) : null;
   }
 
   Map<String, dynamic> toJson() {
