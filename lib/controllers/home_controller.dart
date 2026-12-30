@@ -82,17 +82,18 @@ class HomeController extends GetxController {
       Preferences.foodDeliveryType,
       defaultValue: "Delivery",
     );
-    await Future.wait([
+    // Run metadata + restaurants in parallel for faster first paint.
+    final results = await Future.wait([
       getTaxList(),
       getVendorCategory(),
       getZone(),
       getCartData(),
+      FireStoreUtils.getNearestRestaurantsOnce(
+        isDining: selectedOrderTypeValue.value != "Delivery",
+      ),
     ]);
 
-    // Fast first paint: one-shot zone query.
-    final once = await FireStoreUtils.getNearestRestaurantsOnce(
-      isDining: selectedOrderTypeValue.value != "Delivery",
-    );
+    final once = results[4] as List<VendorModel>;
     _applyRestaurantList(once);
     isLoading.value = false;
     FireStoreUtils.ensureCustomerLiveSettingsAttached();
