@@ -5,6 +5,8 @@ class CouponModel {
   String? id;
   String? code;
   String? discount;
+  String? minOrderValue;
+  String? maxDiscount;
   String? image;
   Timestamp? expiresAt;
   String? description;
@@ -12,13 +14,15 @@ class CouponModel {
   String? resturantId;
   bool? isEnabled;
 
-  CouponModel({this.discountType, this.id, this.code, this.discount, this.image, this.expiresAt, this.description, this.isPublic, this.resturantId, this.isEnabled});
+  CouponModel({this.discountType, this.id, this.code, this.discount, this.minOrderValue, this.maxDiscount, this.image, this.expiresAt, this.description, this.isPublic, this.resturantId, this.isEnabled});
 
   CouponModel.fromJson(Map<String, dynamic> json) {
     discountType = json['discountType'];
     id = json['id'];
     code = json['code'];
     discount = json['discount']?.toString();
+    minOrderValue = json['minOrderValue']?.toString();
+    maxDiscount = json['maxDiscount']?.toString();
     image = json['image'];
     expiresAt = Timestamp.parse(json['expiresAt']);
     description = json['description'];
@@ -33,6 +37,8 @@ class CouponModel {
     data['id'] = id;
     data['code'] = code;
     data['discount'] = discount;
+    data['minOrderValue'] = minOrderValue;
+    data['maxDiscount'] = maxDiscount;
     data['image'] = image;
     data['expiresAt'] = expiresAt;
     data['description'] = description;

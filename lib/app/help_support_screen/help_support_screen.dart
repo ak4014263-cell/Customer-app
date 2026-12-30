@@ -39,7 +39,7 @@ class HelpSupportScreen extends StatelessWidget {
         }
         return false;
       },
-      child: GetX(
+      child: GetBuilder<HelpSupportController>(
           init: HelpSupportController(),
           builder: (controller) {
             return Scaffold(

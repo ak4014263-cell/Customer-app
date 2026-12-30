@@ -33,7 +33,9 @@ class ConversationModel {
             : Url(),
         createdAt: Timestamp.parse(parsedJson['createdAt']) ?? Timestamp.now(),
         seen: parsedJson['seen'],
-        recordingTimer: parsedJson['recordingTimer']);
+        recordingTimer: parsedJson['recordingTimer'] is int
+            ? parsedJson['recordingTimer']
+            : int.tryParse(parsedJson['recordingTimer']?.toString() ?? ''));
   }
 
   Map<String, dynamic> toJson() {

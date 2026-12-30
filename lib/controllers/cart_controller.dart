@@ -377,10 +377,20 @@ class CartController extends GetxController {
 
     /// ---------------- COUPON ----------------
     if (selectedCouponModel.value.id != null) {
-      couponAmount.value = Constant.calculateDiscount(
-        amount: subTotal.value.toString(),
-        offerModel: selectedCouponModel.value,
-      );
+      final minVal = double.tryParse(selectedCouponModel.value.minOrderValue ?? '') ?? 0.0;
+      if (minVal > 0 && subTotal.value < minVal) {
+        couponAmount.value = 0.0;
+      } else {
+        double calc = Constant.calculateDiscount(
+          amount: subTotal.value.toString(),
+          offerModel: selectedCouponModel.value,
+        );
+        final maxCap = double.tryParse(selectedCouponModel.value.maxDiscount ?? '') ?? 0.0;
+        if (maxCap > 0 && calc > maxCap) {
+          calc = maxCap;
+        }
+        couponAmount.value = calc;
+      }
     }
 
     /// ---------------- SPECIAL DISCOUNT ----------------
