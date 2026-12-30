@@ -25,7 +25,13 @@ class SplashController extends GetxController {
   }
 
   Future<void> redirectScreen() async {
-    if (await FireStoreUtils.isMaintenanceMode() == true) {
+    bool isMaintenance = false;
+    try {
+      isMaintenance = await FireStoreUtils.isMaintenanceMode()
+              .timeout(const Duration(seconds: 3), onTimeout: () => false) ==
+          true;
+    } catch (_) {}
+    if (isMaintenance) {
       Get.offAll(() => MaintenanceModeScreen());
       return;
     } else {
@@ -39,7 +45,7 @@ class SplashController extends GetxController {
             final userModel = await authService.getCurrentUser();
             if (userModel != null && userModel.role == Constant.userRoleCustomer && userModel.active == true) {
               Constant.userModel = userModel;
-              await SocketService().connect();
+              unawaited(SocketService().connect());
               if (userModel.shippingAddress != null && userModel.shippingAddress!.isNotEmpty) {
                 Constant.selectedLocation = userModel.shippingAddress!.firstWhere(
                   (element) => element.isDefault == true,
@@ -62,12 +68,16 @@ class SplashController extends GetxController {
                 if (userModel.role == Constant.userRoleCustomer) {
                   if (userModel.active == true) {
                     Constant.userModel = userModel;
-                    final token = await NotificationService.getToken();
-                    userModel.fcmToken = token;
-                    await FireStoreUtils.updateFcmTokenIfChanged(
-                      userId: userModel.id ?? FireStoreUtils.getCurrentUid(),
-                      token: token,
-                    );
+                    unawaited(() async {
+                      try {
+                        final token = await NotificationService.getToken();
+                        userModel.fcmToken = token;
+                        await FireStoreUtils.updateFcmTokenIfChanged(
+                          userId: userModel.id ?? FireStoreUtils.getCurrentUid(),
+                          token: token,
+                        );
+                      } catch (_) {}
+                    }());
                     RemoteMessage? initialMessage = await FirebaseMessaging.instance.getInitialMessage();
                     if (initialMessage != null && initialMessage.data['type'] != null) {
                       final String msgType = initialMessage.data['type']?.toString() ?? '';
