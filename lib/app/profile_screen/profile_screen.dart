@@ -221,9 +221,19 @@ class ProfileScreen extends StatelessWidget {
                                           '${'Check out Tangzo, your ultimate food delivery application!'} \n\n${'Google Play:'} ${Constant.googlePlayLink} \n\n${'App Store:'} ${Constant.appStoreLink}',
                                           subject: 'Look what I made!');
                                     }),
-                                    cardDecoration(themeChange, controller, "assets/icons/ic_rate.svg", "Rate the app", () {
+                                    cardDecoration(themeChange, controller, "assets/icons/ic_rate.svg", "Rate the app", () async {
                                       final InAppReview inAppReview = InAppReview.instance;
-                                      inAppReview.requestReview();
+                                      try {
+                                        if (await inAppReview.isAvailable()) {
+                                          await inAppReview.requestReview();
+                                        } else {
+                                          await inAppReview.openStoreListing();
+                                        }
+                                      } catch (_) {
+                                        try {
+                                          await inAppReview.openStoreListing();
+                                        } catch (_) {}
+                                      }
                                     }),
                                   ],
                                 ),

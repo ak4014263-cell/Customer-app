@@ -33,7 +33,9 @@ class CashbackOffersListScreen extends StatelessWidget {
             ),
             body: controller.isLoading.value
                 ? Constant.loader()
-                : ListView.builder(
+                : controller.cashbackList.isEmpty
+                    ? Constant.showEmptyView(message: "No cashback offers found")
+                    : ListView.builder(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     itemCount: controller.cashbackList.length,
                     itemBuilder: (BuildContext context, int index) {
@@ -70,7 +72,7 @@ class CashbackOffersListScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 6),
                             TranslatedText(
-                              "${"Min spent"} ${Constant.amountShow(amount: "${controller.cashbackList[index].minimumPurchaseAmount ?? 0.0}")} | ${"Valid till"} ${Constant.timestampToDateTime2(controller.cashbackList[index].endDate!)}",
+                              "${"Min spent"} ${Constant.amountShow(amount: "${controller.cashbackList[index].minimumPurchaseAmount ?? 0.0}")}${controller.cashbackList[index].endDate != null ? " | ${"Valid till"} ${Constant.timestampToDateTime2(controller.cashbackList[index].endDate!)}" : ""}",
                               style: TextStyle(color: themeChange.getThem() ? AppThemeData.grey50 : AppThemeData.grey900, fontFamily: AppThemeData.regular, fontSize: 14),
                             ),
                             TranslatedText(
